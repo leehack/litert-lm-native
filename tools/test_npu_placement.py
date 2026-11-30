@@ -1,8 +1,11 @@
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+
+from npu_placement_patch import LITERT_PATCH, LITERT_SOURCES, LM_PATCH
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -22,3 +25,57 @@ class NpuPlacementTest(unittest.TestCase):
                 "-o", str(binary),
             ], check=True)
             subprocess.run([str(binary)], check=True)
+
+    def test_bazel_patch_has_a_file_boundary_for_each_litert_source(self):
+        patch = (ROOT / LITERT_PATCH).read_text(encoding="utf-8")
+        files = re.findall(r"^--- a/(\S+)$", patch, re.MULTILINE)
+        bounded_files = re.findall(
+            r"^diff --git a/(\S+) b/\1\n(?:index [^\n]+\n)?--- a/\1\n\+\+\+ b/\1$",
+            patch,
+            re.MULTILINE,
+        )
+        self.assertCountEqual(files, LITERT_SOURCES.keys())
+        self.assertEqual(bounded_files, files)
+
+    def test_litert_patch_observes_completed_primary_dispatch(self):
+        patch = (ROOT / LITERT_PATCH).read_text(encoding="utf-8")
+        self.assert_postimage_contains(patch, "litert/runtime/compiled_model.cc", """
+            auto* turn = observed_primary_ ? litert_lm_native::npu::executing : nullptr;
+            litert_lm_native::npu::Scope scope(litert_lm_native::npu::invoking_primary,
+                                               turn);
+            if (use_interpreter_directly) {
+              invoke_status = interp_->Invoke();
+        """)
+        self.assert_postimage_contains(
+            patch, "litert/runtime/dispatch/dispatch_delegate_kernel.cc", """
+            LITERT_RETURN_IF_ERROR(litert_lm_native::npu::ObserveSyncDispatch(
+                [&] { return LiteRtDispatchInvoke(invocation_context); },
+                kLiteRtStatusOk));
+            """,
+        )
+
+    def test_lm_patch_scopes_execution_to_the_turn_in_each_manager(self):
+        patch = (ROOT / LM_PATCH).read_text(encoding="utf-8")
+        for manager in ("serial", "threaded"):
+            path = f"runtime/framework/resource_management/{manager}_execution_manager.cc"
+            for task in ("Prefill", "Decode"):
+                with self.subTest(manager=manager, task=task):
+                    self.assert_postimage_contains(patch, path, f"""
+                        litert_lm_native::npu::Scope executing(litert_lm_native::npu::executing,
+                                                              turn.get());
+                        auto responses = Tasks::{task}(
+                    """)
+
+    def assert_postimage_contains(self, patch, path, snippet):
+        sections = re.split(r"^--- a/(\S+)\n\+\+\+ b/\1\n", patch, flags=re.MULTILINE)
+        files = dict(zip(sections[1::2], sections[2::2]))
+        self.assertIn(path, files)
+        hunks = re.split(r"^@@[^\n]*\n", files[path], flags=re.MULTILINE)[1:]
+        expected = " ".join(snippet.split())
+        for hunk in hunks:
+            postimage = " ".join(
+                line[1:] for line in hunk.splitlines() if line.startswith(("+", " "))
+            )
+            if expected in " ".join(postimage.split()):
+                return
+        self.fail(f"{path} has no patched hunk containing {expected}")

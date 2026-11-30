@@ -13,9 +13,16 @@ struct LiteRtLmConversation {
 
 static bool registered, admissible;
 static int protocol;
+static bool fail_engine_creation;
+static int engine_creation_calls;
 
 LiteRtLmStatusCode litert_lm_engine_create(const LiteRtLmEngineSettings *,
                                            LiteRtLmEngine **engine) {
+  ++engine_creation_calls;
+  if (fail_engine_creation) {
+    npu::creating_engine->creation_failure = kNpuUnavailable;
+    return kLiteRtLmStatusInvalidArgument;
+  }
   static LiteRtLmEngine fake;
   npu::CompilePrimary([&] {
     auto *observation = npu::compiling_primary;
@@ -48,15 +55,19 @@ static void Generate(LiteRtLmConversation &c) {
 }
 
 LiteRtLmStatusCode litert_lm_conversation_send_message_stream(
-    LiteRtLmConversation *c, const char *, const char *,
+    LiteRtLmConversation *c, const char *message, const char *,
     const LiteRtLmConversationOptionalArgs *, LiteRtLmStreamCallback, void *) {
+  if (!message)
+    return kLiteRtLmStatusInvalidArgument;
   c->queued = std::exchange(npu::request, nullptr);
   return kLiteRtLmStatusOk;
 }
 
 LiteRtLmStatusCode litert_lm_conversation_send_message(
-    LiteRtLmConversation *c, const char *, const char *,
+    LiteRtLmConversation *c, const char *message, const char *,
     const LiteRtLmConversationOptionalArgs *, LiteRtLmJsonResponse **) {
+  if (!message)
+    return kLiteRtLmStatusInvalidArgument;
   c->queued = std::exchange(npu::request, nullptr);
   Generate(*c);
   return kLiteRtLmStatusOk;
@@ -86,6 +97,23 @@ int main() {
   probe(true, true, kNpuCompatibilityUnknown, kNpuCompatible,
         kNpuPartitionAdmitted);
 
+  litert::lm::Settings cpu_native{litert::lm::Backend::CPU};
+  LiteRtLmEngineSettings cpu_settings{&cpu_native};
+  const int calls_before_cpu_preflight = engine_creation_calls;
+  assert(litert_lm_native_npu_preflight(&cpu_settings, &engine, &compatibility,
+                                       &settlement) ==
+         kLiteRtLmStatusInvalidArgument);
+  assert(engine_creation_calls == calls_before_cpu_preflight);
+  assert(!engine && compatibility == kNpuCompatibilityUnknown &&
+         settlement == kNpuSettlementUnknown);
+
+  fail_engine_creation = true;
+  assert(litert_lm_native_npu_preflight(&settings, &engine, &compatibility,
+                                       &settlement) ==
+         kLiteRtLmStatusInvalidArgument);
+  assert(!engine && compatibility == kNpuUnavailable &&
+         settlement == kNpuSettlementUnknown);
+
   LiteRtLmConversation partial{true, false, true, true, false, nullptr};
   LiteRtLmConversation cpu{true, true, false, true, false, nullptr};
   LiteRtLmConversation failed{true, false, true, false, false, nullptr};
@@ -108,6 +136,19 @@ int main() {
   run(async, kNpuTurnNoEvidence);
   run(auxiliary, kNpuTurnNoEvidence);
   run(cancelled, kNpuTurnAborted);
+
+  for (bool streaming : {false, true}) {
+    auto *turn = litert_lm_native_npu_turn_create();
+    auto status = streaming
+                      ? litert_lm_native_npu_send_stream(
+                            turn, &partial, nullptr, nullptr, nullptr, nullptr,
+                            nullptr)
+                      : litert_lm_native_npu_send(turn, &partial, nullptr,
+                                                  nullptr, nullptr, nullptr);
+    assert(status == kLiteRtLmStatusInvalidArgument);
+    assert(litert_lm_native_npu_turn_read(turn) == kNpuTurnAborted);
+    litert_lm_native_npu_turn_delete(&turn);
+  }
 
   auto *a = litert_lm_native_npu_turn_create();
   auto *b = litert_lm_native_npu_turn_create();
