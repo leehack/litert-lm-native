@@ -50,6 +50,11 @@ from litert_xnnpack_fresh_cache_patch import (
 from macos_runtime_identity import normalize_macos_runtime_identity
 from macos_runtime_policy import UNSUPPORTED_MACOS_ARCH_REASON
 from package_upstream_prebuilts import apply_prebuilt_overrides
+from npu_placement_patch import (
+    LITERT_PATCH as NPU_PATCH,
+    LITERT_SOURCES as NPU_SOURCES,
+    apply as apply_npu_placement,
+)
 from runtime_dependency_utils import (
     elf_exported_symbols,
     elf_has_global_flag,
@@ -226,10 +231,13 @@ def verify_xnnpack_postimages(source_root: Path) -> None:
     print("Verified XNNPACK PF32 rollback and PQS8/QC4W opt-out postimages", flush=True)
 
 
-def verify_litert_carry_postimages(source_root: Path) -> None:
+def verify_litert_carry_postimages(source_root: Path, *, npu: bool = False) -> None:
     """Fails unless Bazel used the audited LiteRT sources."""
     repository = (source_root / "bazel-out").resolve().parents[2] / "external" / "litert"
-    for name, (_, postimage) in (STAGING_SOURCES | FRESH_CACHE_SOURCES).items():
+    sources = STAGING_SOURCES | FRESH_CACHE_SOURCES
+    if npu:
+        sources.update(NPU_SOURCES)
+    for name, (_, postimage) in sources.items():
         source = repository / name
         if not source.is_file() or source_sha256(source.read_bytes()) != postimage:
             raise RuntimeError(f"LiteRT carry postimage mismatch for {name}; requalify")
@@ -328,6 +336,7 @@ def patch_upstream_workspace(
     *,
     patch_xnnpack_pf32_sme2: bool = False,
     patch_litert_carries: bool = False,
+    patch_npu: bool = False,
 ) -> None:
     workspace = source_root / "WORKSPACE"
     text = workspace.read_text(encoding="utf-8")
@@ -360,6 +369,11 @@ def patch_upstream_workspace(
         + ", ".join(f'"@//bridge:{name}"' for name in litert_patches)
         + "],\n"
     )
+    if patch_npu:
+        base = litert_archive_with_patch
+        litert_archive_with_patch = base.removesuffix("],\n") + f', "@//bridge:{Path(NPU_PATCH).name}"],\n'
+        if base in text:
+            text = text.replace(base, litert_archive_with_patch, 1)
     if litert_patches and litert_archive_with_patch not in text:
         if litert_archive not in text:
             raise RuntimeError(f"Expected LiteRT archive not found in {workspace}")
@@ -477,6 +491,9 @@ def build_runtime(
         patch_android_automatic_gpu(source_root, upstream_tag)
     patch_asr_untimed_overlap(source_root, upstream_tag)
     patch_stream_finish_reason(source_root, upstream_tag)
+    if platform == "android":
+        apply_npu_placement(source_root, upstream_tag)
+        patch_upstream_workspace(source_root, patch_litert_carries=True, patch_npu=True)
     patch_huggingface_token_bytes(source_root, upstream_tag)
     if platform == "windows":
         patch_windows_engine_fd(source_root, upstream_tag)
@@ -557,7 +574,7 @@ def build_runtime(
             verify_executor_compile_actions(result.stdout)
         run([*startup, "build", *options, bazel_target], source_root)
     verify_xnnpack_postimages(source_root)
-    verify_litert_carry_postimages(source_root)
+    verify_litert_carry_postimages(source_root, npu=platform == "android")
 
     if "output" in target:
         output = source_root / target["output"]

@@ -56,6 +56,8 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             build_upstream_runtime,
             verify_carried_dependency_pins=DEFAULT,
             patch_android_automatic_gpu=DEFAULT,
+            apply_npu_placement=DEFAULT,
+            patch_upstream_workspace=DEFAULT,
             patch_asr_untimed_overlap=DEFAULT,
             patch_stream_finish_reason=DEFAULT,
             patch_huggingface_token_bytes=DEFAULT,
@@ -227,7 +229,9 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             workspace.write_text(original, encoding="utf-8")
             build_upstream_runtime.patch_upstream_workspace(root, patch_litert_carries=True)
             build_upstream_runtime.patch_upstream_workspace(root, patch_litert_carries=True)
-            for path in (STAGING_PATCH, FRESH_CACHE_PATCH):
+            for _ in range(2):
+                build_upstream_runtime.patch_upstream_workspace(root, patch_litert_carries=True, patch_npu=True)
+            for path in (STAGING_PATCH, FRESH_CACHE_PATCH, build_upstream_runtime.NPU_PATCH):
                 marker = f'"@//bridge:{Path(path).name}"'
                 self.assertEqual(workspace.read_text(encoding="utf-8").count(marker), 1)
 
@@ -605,7 +609,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             (source_root / "bazel-out").symlink_to(exec_root / "bazel-out", target_is_directory=True)
             sources = {}
             files = []
-            for name in build_upstream_runtime.STAGING_SOURCES | build_upstream_runtime.FRESH_CACHE_SOURCES:
+            for name in (build_upstream_runtime.STAGING_SOURCES | build_upstream_runtime.FRESH_CACHE_SOURCES | build_upstream_runtime.NPU_SOURCES):
                 postimage = name.encode() + b"\n"
                 sources[name] = ("", build_upstream_runtime.source_sha256(postimage))
                 file = output_base / "external" / "litert" / name
@@ -616,18 +620,19 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             with patch.multiple(
                 build_upstream_runtime,
                 STAGING_SOURCES={name: sources[name] for name in build_upstream_runtime.STAGING_SOURCES},
+                NPU_SOURCES={name: sources[name] for name in build_upstream_runtime.NPU_SOURCES},
                 FRESH_CACHE_SOURCES={name: sources[name] for name in build_upstream_runtime.FRESH_CACHE_SOURCES},
             ):
-                build_upstream_runtime.verify_litert_carry_postimages(source_root)
+                build_upstream_runtime.verify_litert_carry_postimages(source_root, npu=True)
                 for file in files:
                     with self.subTest(file=file.name):
                         original = file.read_bytes()
                         file.write_bytes(b"wrong postimage")
                         with self.assertRaisesRegex(RuntimeError, f"postimage mismatch for .*{file.name}"):
-                            build_upstream_runtime.verify_litert_carry_postimages(source_root)
+                            build_upstream_runtime.verify_litert_carry_postimages(source_root, npu=True)
                         file.unlink()
                         with self.assertRaisesRegex(RuntimeError, f"postimage mismatch for .*{file.name}"):
-                            build_upstream_runtime.verify_litert_carry_postimages(source_root)
+                            build_upstream_runtime.verify_litert_carry_postimages(source_root, npu=True)
                         file.write_bytes(original)
 
     def test_windows_stages_materialized_runtime_dlls_only(self) -> None:

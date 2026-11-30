@@ -30,7 +30,33 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "npu_observation",
+    hdrs = ["npu_observation.h", "npu_placement_values.h"],
+)
+
+cc_library(
+    name = "npu_placement",
+    srcs = ["npu_placement.cc"],
+    hdrs = ["npu_placement.h"],
+    copts = select({
+        "@platforms//os:windows": ["/EHsc"],
+        "//conditions:default": ["-fexceptions"],
+    }),
+    alwayslink = True,
+    deps = [
+        ":litert_lm_bridge",
+        ":npu_observation",
+        "//c:conversation_headers",
+        "//c:engine",
+    ] + select({
+        "@platforms//os:android": ["//c:engine_internal"],
+        "//conditions:default": [],
+    }),
+)
+
 exports_files([
+    "npu_placement_litert_v020.patch",
     "asr_untimed_overlap_v019.patch",
     "litert_stage_spatial_tensors_v020.patch",
     "litert_xnnpack_fresh_cache_v020.patch",
@@ -270,6 +296,7 @@ cc_binary(
     deps = [
         ":litert_lm_bridge",
         ":litert_lm_asr_bridge",
+        ":npu_placement",
         "//c:engine",
     ] + CAPABILITIES_DEPS,
 )
@@ -280,6 +307,7 @@ cc_binary(
     deps = [
         ":litert_lm_bridge",
         ":litert_lm_asr_bridge",
+        ":npu_placement",
         "//c:engine",
     ] + CAPABILITIES_DEPS,
 )
@@ -290,6 +318,7 @@ cc_binary(
     deps = [
         ":litert_lm_bridge",
         ":litert_lm_asr_bridge",
+        ":npu_placement",
         "//c:engine",
     ] + CAPABILITIES_DEPS,
 )
