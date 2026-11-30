@@ -1,3 +1,4 @@
+diff --git a/litert/runtime/BUILD b/litert/runtime/BUILD
 --- a/litert/runtime/BUILD
 +++ b/litert/runtime/BUILD
 @@ -751,6 +751,7 @@
@@ -8,6 +9,7 @@
          ":accelerator",
          ":custom_op_dispatcher",
          ":external_litert_buffer_context",
+diff --git a/litert/runtime/compiled_model.cc b/litert/runtime/compiled_model.cc
 --- a/litert/runtime/compiled_model.cc
 +++ b/litert/runtime/compiled_model.cc
 @@ -13,6 +13,7 @@
@@ -96,6 +98,7 @@
    last_inference_duration_nanos_.store(inference_duration_nanos,
                                         std::memory_order_relaxed);
    return {};
+diff --git a/litert/runtime/compiled_model.h b/litert/runtime/compiled_model.h
 --- a/litert/runtime/compiled_model.h
 +++ b/litert/runtime/compiled_model.h
 @@ -563,6 +563,9 @@
@@ -108,6 +111,7 @@
    // The ExternalLiteRtBufferContext used to register tensor buffers with
    // Delegates.
    // Note: The ExternalLiteRtBufferContext must be destroyed after the
+diff --git a/litert/runtime/dispatch/BUILD b/litert/runtime/dispatch/BUILD
 --- a/litert/runtime/dispatch/BUILD
 +++ b/litert/runtime/dispatch/BUILD
 @@ -70,6 +70,7 @@
@@ -126,6 +130,7 @@
          ":dispatch",
          ":dispatch_kernel_interface",
          ":dispatch_opaque_options",
+diff --git a/litert/runtime/dispatch/dispatch_delegate_kernel.cc b/litert/runtime/dispatch/dispatch_delegate_kernel.cc
 --- a/litert/runtime/dispatch/dispatch_delegate_kernel.cc
 +++ b/litert/runtime/dispatch/dispatch_delegate_kernel.cc
 @@ -13,6 +13,7 @@
@@ -147,6 +152,7 @@
    }
  
    return {};
+diff --git a/litert/runtime/dispatch/litert_dispatch.cc b/litert/runtime/dispatch/litert_dispatch.cc
 --- a/litert/runtime/dispatch/litert_dispatch.cc
 +++ b/litert/runtime/dispatch/litert_dispatch.cc
 @@ -13,8 +13,10 @@
