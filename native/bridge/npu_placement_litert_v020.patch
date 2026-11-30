@@ -1,0 +1,252 @@
+--- a/litert/runtime/BUILD
++++ b/litert/runtime/BUILD
+@@ -751,6 +751,7 @@
+     }),
+     linkopts = litert_metal_linkopts(),
+     deps = [
++        "@//bridge:npu_observation",
+         ":accelerator",
+         ":custom_op_dispatcher",
+         ":external_litert_buffer_context",
+--- a/litert/runtime/compiled_model.cc
++++ b/litert/runtime/compiled_model.cc
+@@ -13,6 +13,7 @@
+ // limitations under the License.
+ 
+ #include "litert/runtime/compiled_model.h"
++#include "bridge/npu_observation.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -1215,6 +1216,8 @@
+   // Hardware supported by any accelerator registered in the environment, used
+   // to explain a compilation failure when a requested accelerator is missing.
+   LiteRtHwAcceleratorSet registered_hardware = kLiteRtHwAcceleratorNone;
++  auto* observation = litert_lm_native::npu::compiling_primary;
++  std::vector<const TfLiteDelegate*> npu_delegates;
+ 
+   // Apply accelerators matching the requested hardware support to the
+   // model in the order they were registered.
+@@ -1301,6 +1304,10 @@
+                           "Failed to modify graph with delegate");
+       }
+ 
++      if (observation && is_npu_accelerator) {
++        npu_delegates.push_back(
++            reinterpret_cast<const TfLiteDelegate*>(delegate_ptr));
++      }
+       GraphCounts counts = compiled_model->GetGraphCounts();
+       int delegated_ops =
+           prev_counts.undelegated_nodes - counts.undelegated_nodes;
+@@ -1378,6 +1385,37 @@
+         kLiteRtStatusErrorCompilation,
+         "Some ops are not accelerated. Add kLiteRtHwAcceleratorCpu to the "
+         "compilation accelerator set to allow using the CPU to run those.");
++  }
++  if (observation) {
++    compiled_model->observed_primary_ = true;
++    bool admitted = false;
++    bool cpu_only = !compiled_model->active_subgraph_indices_.empty();
++    for (int index : compiled_model->active_subgraph_indices_) {
++      const auto* graph = compiled_model->interp_->subgraph(index);
++      cpu_only &= !graph->execution_plan().empty();
++      for (int id : graph->execution_plan()) {
++        const auto& [node, reg] = graph->nodes_and_registration()[id];
++        if (node.delegate &&
++            std::find(npu_delegates.begin(), npu_delegates.end(),
++                      node.delegate) != npu_delegates.end())
++          admitted = true;
++        const auto name =
++            absl::string_view(reg.custom_name ? reg.custom_name : "");
++        const bool cpu_delegate =
++            reg.builtin_code == kTfLiteBuiltinDelegate &&
++            (name == "TfLiteXNNPackDelegate" || name == "YNNPackDelegate");
++        // Custom ops and control-flow ops can submit work on other hardware.
++        const bool cpu_math =
++            !node.delegate &&
++            (reg.builtin_code == kTfLiteBuiltinAdd ||
++             reg.builtin_code == kTfLiteBuiltinMul ||
++             reg.builtin_code == kTfLiteBuiltinFullyConnected);
++        cpu_only &= cpu_delegate || cpu_math;
++      }
++    }
++    compiled_model->observed_cpu_only_ = cpu_only && !admitted;
++    observation->Settle(admitted,
++                        (registered_hardware & kLiteRtHwAcceleratorNpu) != 0);
+   }
+   compiled_model->CheckCpuTensors();
+   return compiled_model;
+@@ -2544,6 +2582,9 @@
+   const auto inference_start = std::chrono::steady_clock::now();
+   {
+     LITERT_PERFETTO_TRACE_EVENT("CompiledModel Invoke");
++    auto* turn = observed_primary_ ? litert_lm_native::npu::executing : nullptr;
++    litert_lm_native::npu::Scope scope(litert_lm_native::npu::invoking_primary,
++                                       turn);
+     if (use_interpreter_directly) {
+       invoke_status = interp_->Invoke();
+     } else {
+@@ -2650,6 +2691,9 @@
+     }
+   }
+ 
++  if (observed_cpu_only_ && !async && litert_lm_native::npu::executing) {
++    litert_lm_native::npu::executing->cpu_only.store(true);
++  }
+   last_inference_duration_nanos_.store(inference_duration_nanos,
+                                        std::memory_order_relaxed);
+   return {};
+--- a/litert/runtime/compiled_model.h
++++ b/litert/runtime/compiled_model.h
+@@ -563,6 +563,9 @@
+   std::vector<std::unique_ptr<litert::internal::CustomOpDispatcher>>
+       custom_op_dispatchers_;
+ 
++  bool observed_primary_ = false;
++  bool observed_cpu_only_ = false;
++
+   // The ExternalLiteRtBufferContext used to register tensor buffers with
+   // Delegates.
+   // Note: The ExternalLiteRtBufferContext must be destroyed after the
+--- a/litert/runtime/dispatch/BUILD
++++ b/litert/runtime/dispatch/BUILD
+@@ -70,6 +70,7 @@
+         "//conditions:default": [],
+     }),
+     deps = [
++        "@//bridge:npu_observation",
+         "//litert/c:litert_any",
+         "//litert/c:litert_common",
+         "//litert/c:litert_custom_tensor_buffer",
+@@ -336,6 +337,7 @@
+     ],
+     copts = litert_metal_opts(),
+     deps = [
++        "@//bridge:npu_observation",
+         ":dispatch",
+         ":dispatch_kernel_interface",
+         ":dispatch_opaque_options",
+--- a/litert/runtime/dispatch/dispatch_delegate_kernel.cc
++++ b/litert/runtime/dispatch/dispatch_delegate_kernel.cc
+@@ -13,6 +13,7 @@
+ // limitations under the License.
+ 
+ #include "litert/runtime/dispatch/dispatch_delegate_kernel.h"
++#include "bridge/npu_observation.h"
+ 
+ #include <algorithm>
+ #include <cinttypes>
+@@ -1411,7 +1412,9 @@
+           status, absl::StrCat(
+                       "Failed to set dispatch invocation options: ", status));
+     }
+-    LITERT_RETURN_IF_ERROR(LiteRtDispatchInvoke(invocation_context));
++    LITERT_RETURN_IF_ERROR(litert_lm_native::npu::ObserveSyncDispatch(
++        [&] { return LiteRtDispatchInvoke(invocation_context); },
++        kLiteRtStatusOk));
+   }
+ 
+   return {};
+--- a/litert/runtime/dispatch/litert_dispatch.cc
++++ b/litert/runtime/dispatch/litert_dispatch.cc
+@@ -13,8 +13,10 @@
+ // limitations under the License.
+ 
+ #include "litert/vendors/c/litert_dispatch.h"
++#include "bridge/npu_observation.h"
+ 
+ #include <atomic>
++#include <mutex>
+ #include <cstddef>
+ #include <string>
+ #include <vector>
+@@ -173,6 +175,9 @@
+     const LiteRtRuntimeContext* runtime_context, LiteRtEnvironment env,
+     LiteRtOptions options) {
+   LITERT_PERFETTO_TRACE_EVENT("Dispatch API Initialization");
++  // The vendor table and its loaded path are shared across engine creations.
++  static std::mutex initialize_mutex;
++  std::lock_guard<std::mutex> lock(initialize_mutex);
+ 
+   LiteRtEnvironmentOptions env_options;
+   LITERT_RETURN_IF_ERROR(LiteRtGetEnvironmentOptions(env, &env_options));
+@@ -186,6 +191,13 @@
+     if (LiteRtStaticLinkedDispatchQueryInterface == nullptr &&
+         TheLoadedLibraryPath != nullptr) {
+       auto requested_path = GetSharedLibraryPath(env_options);
++      if (auto* probe = litert_lm_native::npu::compiling_primary) {
++        if (!requested_path)
++          probe->compatibility = kNpuUnavailable;
++        else if (*requested_path != *TheLoadedLibraryPath) {
++          probe->compatibility = kNpuIncompatibleModelOrEnvironment;
++        }
++      }
+       if (requested_path && *requested_path != *TheLoadedLibraryPath) {
+         LITERT_LOG(LITERT_WARNING,
+                    "Dispatch API already initialized from '%s'; ignoring "
+@@ -203,7 +215,11 @@
+   if (LiteRtStaticLinkedDispatchQueryInterface != nullptr) {
+     query_interface = LiteRtStaticLinkedDispatchQueryInterface;
+   } else {
+-    LITERT_ASSIGN_OR_RETURN(loaded_path, GetSharedLibraryPath(env_options));
++    auto selected_path = GetSharedLibraryPath(env_options);
++    if (!selected_path && litert_lm_native::npu::compiling_primary) {
++      litert_lm_native::npu::compiling_primary->compatibility = kNpuUnavailable;
++    }
++    LITERT_ASSIGN_OR_RETURN(loaded_path, std::move(selected_path));
+ 
+     LITERT_LOG(LITERT_INFO, "Loading shared library: %s", loaded_path.c_str());
+ 
+@@ -211,15 +227,20 @@
+       DispatchSharedLibrary = new litert::SharedLibrary();
+     }
+ 
+-    LITERT_ASSIGN_OR_RETURN(
+-        *DispatchSharedLibrary,
+-        litert::SharedLibrary::Load(
+-            loaded_path, litert::RtldFlags::Now().Local().NoDelete()));
++    auto library = litert::SharedLibrary::Load(
++        loaded_path, litert::RtldFlags::Now().Local().NoDelete());
++    if (!library && litert_lm_native::npu::compiling_primary) {
++      litert_lm_native::npu::compiling_primary->compatibility = kNpuUnavailable;
++    }
++    LITERT_ASSIGN_OR_RETURN(*DispatchSharedLibrary, std::move(library));
+ 
+     auto query_res =
+         DispatchSharedLibrary->LookupSymbol<LiteRtDispatchQueryInterfaceT>(
+             kLiteRtDispatchQueryInterface.data());
+     if (!query_res) {
++      if (auto* probe = litert_lm_native::npu::compiling_primary) {
++        probe->compatibility = kNpuUnsupportedProtocol;
++      }
+       if (DispatchSharedLibrary->LookupSymbol<void*>(
+               "LiteRtDispatchInitialize")) {
+         LITERT_LOG(LITERT_WARNING,
+@@ -245,12 +266,18 @@
+       /*expected_abi_major=*/LITERT_DISPATCH_ABI_VERSION_MAJOR, &basic_iface);
+   if (status != kLiteRtStatusOk || basic_iface == nullptr) {
+     LITERT_LOG(LITERT_ERROR, "Failed to negotiate basic interface version");
++    if (auto* probe = litert_lm_native::npu::compiling_primary) {
++      probe->compatibility = kNpuUnsupportedProtocol;
++    }
+     return kLiteRtStatusErrorWrongVersion;
+   }
+   const auto* local_basic =
+       reinterpret_cast<const LiteRtDispatchInterface_V1*>(basic_iface);
+   if (!LITERT_ABI_HAS_API(local_basic, /*req_major=*/1, initialize)) {
+     LITERT_LOG(LITERT_ERROR, "Dispatch initialize entry point not found");
++    if (auto* probe = litert_lm_native::npu::compiling_primary) {
++      probe->compatibility = kNpuUnsupportedProtocol;
++    }
+     return kLiteRtStatusErrorWrongVersion;
+   }
+ 
+@@ -292,5 +319,8 @@
+ 
+   status = local_basic->initialize(runtime_context, env, options);
+   if (status != kLiteRtStatusOk) {
++    if (auto* probe = litert_lm_native::npu::compiling_primary) {
++      probe->compatibility = kNpuIncompatibleModelOrEnvironment;
++    }
+     return status;
+   }

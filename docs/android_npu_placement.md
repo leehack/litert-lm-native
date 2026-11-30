@@ -1,0 +1,44 @@
+# Android NPU placement ABI v1
+
+Probe for all seven exports in [the C header](../native/bridge/npu_placement.h)
+and require `litert_lm_native_npu_abi_version() == 1`. Earlier binaries,
+including the published v0.20.0, have no placement signal. Existing upstream
+CPU and GPU entry points keep their original ABI.
+
+1. Call `litert_lm_native_npu_preflight` with NPU engine settings, the
+   actual model, and the dispatch directory visible to the application. This
+   operation creates the engine once. Check the upstream status **and** the
+   separate compatibility and settlement outputs. Release any returned engine
+   with `litert_lm_engine_delete`, including an engine that fell back.
+2. Create a conversation on that engine. Allocate a fresh turn with
+   `litert_lm_native_npu_turn_create` and check for NULL. Pass the turn to
+   `litert_lm_native_npu_send` or `litert_lm_native_npu_send_stream`.
+   The message, options, callback and response follow the upstream conversation
+   ABI. A second send on the handle returns invalid argument.
+3. Check send status and read `litert_lm_native_npu_turn_read` after synchronous
+   completion or from the final streaming callback. Release the handle with
+   `litert_lm_native_npu_turn_delete(&turn)`. The scalar result can be copied.
+   The handle can outlive the engine. Deletion clears the caller's pointer;
+   callers must serialize handle access with deletion and discard other aliases.
+
+| Output | Wire values |
+| --- | --- |
+| Compatibility | 0 unavailable, 1 compatible, 2 unsupported vendor protocol, 3 incompatible model or vendor environment, 4 unknown |
+| Engine settlement | 0 unknown, 1 primary graph has an NPU delegate partition, 2 primary graph resolved without an NPU partition |
+| Turn result | 0 unknown (no qualifying completion), 1 some NPU work completed, 2 observed CPU fallback, 3 pending, 4 send failed or cancelled, 5 handle released or NULL |
+
+Preflight inspects the primary text decoder's compiled execution plan. A cached
+vendor table for a different requested dispatch path makes the pairing
+incompatible. Compatibility uses the runtime's vendor negotiation and model
+compilation. It has no Tensor generation or Qualcomm model-name whitelist.
+On other platforms preflight reports unavailable and returns the upstream
+unimplemented status.
+
+A positive turn requires a successful synchronous vendor invoke inside the
+primary model's prefill or decode for that send and successful turn completion.
+The result allows partial NPU placement. CPU partition coverage remains unknown.
+CPU fallback requires a completed primary invocation whose active execution
+plans contain only recognized CPU kernels. An unrecognized kernel, an async
+submission alone, and activity in an auxiliary graph yield no placement proof.
+A device support claim requires exercising that vendor, model and runtime on
+hardware.

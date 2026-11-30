@@ -38,6 +38,16 @@ V0_15_C_API_SYMBOLS = [
     b"litert_lm_stream_chunk_get_error",
 ]
 
+NPU_PLACEMENT_SYMBOLS = [
+    b"litert_lm_native_npu_abi_version",
+    b"litert_lm_native_npu_preflight",
+    b"litert_lm_native_npu_turn_create",
+    b"litert_lm_native_npu_turn_read",
+    b"litert_lm_native_npu_turn_delete",
+    b"litert_lm_native_npu_send",
+    b"litert_lm_native_npu_send_stream",
+]
+
 BRIDGE_SYMBOLS = [
     b"stream_proxy_callback_abi_version",
     b"stream_proxy_load_global",
@@ -193,6 +203,8 @@ def has_prebuilt_apple_litert_companions(upstream_tag: str) -> bool:
 
 def required_bridge_symbols(upstream_tag: str) -> list[bytes]:
     symbols = list(BRIDGE_SYMBOLS)
+    if is_at_least(upstream_tag, (0, 20, 0)):
+        symbols.extend(NPU_PLACEMENT_SYMBOLS)
     if has_asr_bridge(upstream_tag):
         symbols.extend(V0_16_ASR_BRIDGE_SYMBOLS)
     return symbols

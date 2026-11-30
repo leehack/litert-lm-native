@@ -1,0 +1,401 @@
+--- a/runtime/conversation/BUILD
++++ b/runtime/conversation/BUILD
+@@ -129,6 +129,7 @@
+     srcs = ["conversation.cc"],
+     hdrs = ["conversation.h"],
+     deps = [
++        "//bridge:npu_observation",
+         ":channel_util",
+         ":internal_callback_util",
+         ":io_types",
+@@ -202,6 +203,7 @@
+     srcs = ["conversation.cc"],
+     hdrs = ["conversation.h"],
+     deps = [
++        "//bridge:npu_observation",
+         ":channel_util",
+         ":internal_callback_util",
+         ":io_types",
+--- a/runtime/conversation/conversation.cc
++++ b/runtime/conversation/conversation.cc
+@@ -13,6 +13,7 @@
+ // limitations under the License.
+ 
+ #include "runtime/conversation/conversation.h"
++#include "bridge/npu_observation.h"
+ 
+ #include <memory>
+ #include <optional>
+@@ -755,6 +756,17 @@
+     const Message& message,
+     absl::AnyInvocable<void(absl::StatusOr<Message>)> user_callback,
+     OptionalArgs optional_args) {
++  auto turn = std::exchange(litert_lm_native::npu::request, nullptr);
++  if (turn) {
++    user_callback = [turn, cb = std::move(user_callback)](
++                        absl::StatusOr<Message> message) mutable {
++      if (!message.ok() || message->is_null()) turn->Finish(message.ok());
++      litert_lm_native::npu::Scope leave_executor(
++          litert_lm_native::npu::executing,
++          static_cast<litert_lm_native::npu::Turn*>(nullptr));
++      cb(std::move(message));
++    };
++  }
+   last_decode_stop_reason_.store(DecodeStopReason::kUnspecified);
+   if (!message.is_object()) {
+     return absl::InvalidArgumentError("Message must be a JSON object.");
+@@ -843,6 +855,8 @@
+       user_callback(Message());
+       return absl::OkStatus();
+     }
++    litert_lm_native::npu::Scope scheduling(litert_lm_native::npu::scheduling,
++                                            turn);
+     ABSL_ASSIGN_OR_RETURN(
+         auto task_controller,
+         session_->RunPrefillAsync(
+@@ -993,6 +1007,8 @@
+           });
+ 
+   if (session_inputs.empty()) {
++    litert_lm_native::npu::Scope scheduling(litert_lm_native::npu::scheduling,
++                                            turn);
+     auto decode_task_controller = session_->RunDecodeAsync(
+         [callback = internal_callback](absl::StatusOr<Responses> responses) {
+           (*callback)(responses);
+@@ -1006,11 +1022,13 @@
+     return absl::OkStatus();
+   }
+ 
++  litert_lm_native::npu::Scope scheduling(litert_lm_native::npu::scheduling,
++                                          turn);
+   ABSL_ASSIGN_OR_RETURN(
+       auto prefill_task_controller,
+       session_->RunPrefillAsync(
+           session_inputs,
+-          [this, callback = internal_callback, decode_config,
++          [this, turn, callback = internal_callback, decode_config,
+            open_channel_name = std::move(open_channel_name), task_group_id,
+            remove_turn_from_history = std::move(remove_turn_from_history)](
+               absl::StatusOr<Responses> responses) mutable {
+@@ -1053,6 +1071,8 @@
+                 checkpoint_after_user_prefill_ = true;
+               }
+ 
++              litert_lm_native::npu::Scope scheduling(
++                  litert_lm_native::npu::scheduling, turn);
+               // Run decode.
+               auto decode_task_controller = session_->RunDecodeAsync(
+                   [callback](absl::StatusOr<Responses> responses) {
+--- a/runtime/executor/BUILD
++++ b/runtime/executor/BUILD
+@@ -433,6 +433,7 @@
+     srcs = ["llm_litert_compiled_model_executor.cc"],
+     hdrs = ["llm_litert_compiled_model_executor.h"],
+     deps = [
++        "//bridge:npu_observation",
+         ":common_utils",
+         ":executor_settings_base",
+         ":executor_stats",
+@@ -768,6 +769,7 @@
+     srcs = ["llm_litert_npu_compiled_model_executor.cc"],
+     hdrs = ["llm_litert_npu_compiled_model_executor.h"],
+     deps = [
++        "//bridge:npu_observation",
+         ":litert_compiled_model_executor_utils",
+         ":llm_executor",
+         ":llm_executor_io_types",
+--- a/runtime/executor/llm_litert_compiled_model_executor.cc
++++ b/runtime/executor/llm_litert_compiled_model_executor.cc
+@@ -13,6 +13,7 @@
+ // limitations under the License.
+ 
+ #include "runtime/executor/llm_litert_compiled_model_executor.h"
++#include "bridge/npu_observation.h"
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -2394,8 +2395,10 @@
+       compilation_options));
+ 
+   LITERT_ASSIGN_OR_RETURN(
+-      auto compiled_model,
+-      CompiledModel::Create(lrt_env, litert_model->Get(), compilation_options));
++      auto compiled_model, litert_lm_native::npu::CompilePrimary([&] {
++        return CompiledModel::Create(lrt_env, litert_model->Get(),
++                                     compilation_options);
++      }));
+ 
+   return Create(std::move(executor_settings), lrt_env,
+                 std::make_unique<CompiledModel>(std::move(compiled_model)),
+@@ -2938,8 +2941,10 @@
+                                /*cache_suffix=*/std::nullopt, &resources));
+ 
+   LITERT_ASSIGN_OR_RETURN(
+-      auto compiled_model,
+-      CompiledModel::Create(lrt_env, litert_model->Get(), compilation_options));
++      auto compiled_model, litert_lm_native::npu::CompilePrimary([&] {
++        return CompiledModel::Create(lrt_env, litert_model->Get(),
++                                     compilation_options);
++      }));
+ 
+   return Create(std::move(executor_settings), lrt_env,
+                 std::make_unique<CompiledModel>(std::move(compiled_model)),
+--- a/runtime/executor/llm_litert_npu_compiled_model_executor.cc
++++ b/runtime/executor/llm_litert_npu_compiled_model_executor.cc
+@@ -13,6 +13,7 @@
+ // limitations under the License.
+ 
+ #include "runtime/executor/llm_litert_npu_compiled_model_executor.h"
++#include "bridge/npu_observation.h"
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -3059,6 +3060,16 @@
+ LlmLiteRtNpuCompiledModelExecutor::Create(
+     const LlmExecutorSettings& executor_settings, ModelResources& resources,
+     Environment& env) {
++  if (auto* probe = litert_lm_native::npu::creating_engine) {
++    auto available = env.GetAvailableAccelerators();
++    if (available) {
++      const bool registered =
++          std::find(available->begin(), available->end(),
++                    litert::HwAccelerators::kNpu) != available->end();
++      probe->creation_failure =
++          registered ? kNpuCompatibilityUnknown : kNpuUnavailable;
++    }
++  }
+   LlmExecutorSettings mutable_settings = executor_settings;
+ 
+   auto executor_metadata_status = resources.GetExecutorMetadata();
+@@ -3190,9 +3201,11 @@
+   // automatically.
+   LITERT_ASSIGN_OR_RETURN(
+       auto options, CreateLiteRtNpuOptions(mutable_settings, is_dynamic_model));
+-  LITERT_ASSIGN_OR_RETURN(
+-      CompiledModel text_decoder_compiled_model,
+-      CompiledModel::Create(env, text_decoder_model->Get(), options));
++  LITERT_ASSIGN_OR_RETURN(CompiledModel text_decoder_compiled_model,
++                          litert_lm_native::npu::CompilePrimary([&] {
++                            return CompiledModel::Create(
++                                env, text_decoder_model->Get(), options);
++                          }));
+ 
+   absl::flat_hash_map<absl::string_view, HWQuantParams> kv_quant_params;
+ 
+--- a/runtime/framework/resource_management/BUILD
++++ b/runtime/framework/resource_management/BUILD
+@@ -50,6 +50,7 @@
+ )
+ 
+ THREADED_EXECUTION_MANAGER_COMMON_DEPS = [
++    "//bridge:npu_observation",
+     ":execution_manager",
+     "@com_google_absl//absl/base:core_headers",
+     "@com_google_absl//absl/base:nullability",
+@@ -115,6 +116,7 @@
+ )
+ 
+ SERIAL_EXECUTION_MANAGER_COMMON_DEPS = [
++    "//bridge:npu_observation",
+     ":execution_manager",
+     "@com_google_absl//absl/base:core_headers",
+     "@com_google_absl//absl/base:nullability",
+--- a/runtime/framework/resource_management/serial_execution_manager.cc
++++ b/runtime/framework/resource_management/serial_execution_manager.cc
+@@ -13,6 +13,7 @@
+ // limitations under the License.
+ 
+ #include "runtime/framework/resource_management/serial_execution_manager.h"
++#include "bridge/npu_observation.h"
+ 
+ #include <atomic>
+ #include <deque>
+@@ -770,11 +771,15 @@
+     absl::flat_hash_set<TaskId> dep_tasks,
+     std::shared_ptr<std::atomic<bool>> absl_nonnull cancelled,
+     absl::AnyInvocable<void(absl::StatusOr<Responses>)> callback) {
++  auto turn = litert_lm_native::npu::scheduling;
++  litert_lm_native::npu::Scope leave_scheduler(
++      litert_lm_native::npu::scheduling, std::shared_ptr<litert_lm_native::npu::Turn>());
+   if (callback == nullptr) {
+     callback = [](absl::StatusOr<Responses>) {};
+   }
+ 
+   auto task = [this, task_id, session_id,
++               turn = std::move(turn),
+                inputs = std::move(inputs)]() mutable {
+     auto task_info_or = StartTask(task_id);
+     if (!task_info_or.ok()) {
+@@ -847,6 +852,8 @@
+       runtime_debugger_->SetActiveDebugSession(session_id);
+     }
+ 
++    litert_lm_native::npu::Scope executing(litert_lm_native::npu::executing,
++                                           turn.get());
+     auto responses =
+         Tasks::Prefill(*llm_executor.value(), *executor_inputs,
+                        /*wait_for_completion=*/true,
+@@ -897,6 +904,9 @@
+     int max_output_tokens, std::optional<int> thinking_token_budget,
+     std::vector<int> thinking_start_token_ids,
+     std::vector<int> thinking_end_token_ids, std::vector<int> draft_token_ids) {
++  auto turn = litert_lm_native::npu::scheduling;
++  litert_lm_native::npu::Scope leave_scheduler(
++      litert_lm_native::npu::scheduling, std::shared_ptr<litert_lm_native::npu::Turn>());
+   if (callback == nullptr) {
+     callback = [](absl::StatusOr<Responses>) {};
+   }
+@@ -912,6 +922,7 @@
+   }
+ 
+   auto task = [this, task_id, session_id,
++               turn = std::move(turn),
+                repetition_penalty_config = std::move(repetition_penalty_config),
+                no_repeat_ngram_config = std::move(no_repeat_ngram_config),
+                suppress_tokens_config = std::move(suppress_tokens_config),
+@@ -943,28 +954,30 @@
+     session_info->stop_token_detector->ResetBatch(num_output_candidates);
+     std::optional<Tasks::ExternalSampler> optional_sampler = std::nullopt;
+     std::optional<litert::TensorBuffer> decoded_ids_buffer = std::nullopt;
+-      if (session_info->sampler != nullptr) {
+-        optional_sampler =
+-            Tasks::ExternalSampler{.sampler = session_info->sampler.get(),
+-                                   .rng = &session_info->sampler_rng};
+-        std::vector<int> decoded_ids(num_output_candidates,
+-                                     session_info->last_prefill_token_id);
+-        auto decoded_ids_buffer_or =
+-            CopyToTensorBuffer<int>(decoded_ids, {num_output_candidates, 1});
+-        if (!decoded_ids_buffer_or.HasValue()) {
+-          FinishTaskAndLogErrors(
+-              task_id,
+-              absl::InternalError(decoded_ids_buffer_or.Error().Message()),
+-              std::move(callback));
+-          return;
+-        }
+-        decoded_ids_buffer = std::move(decoded_ids_buffer_or.Value());
+-      }
++    if (session_info->sampler != nullptr) {
++      optional_sampler =
++          Tasks::ExternalSampler{.sampler = session_info->sampler.get(),
++                                 .rng = &session_info->sampler_rng};
++      std::vector<int> decoded_ids(num_output_candidates,
++                                   session_info->last_prefill_token_id);
++      auto decoded_ids_buffer_or =
++          CopyToTensorBuffer<int>(decoded_ids, {num_output_candidates, 1});
++      if (!decoded_ids_buffer_or.HasValue()) {
++        FinishTaskAndLogErrors(
++            task_id,
++            absl::InternalError(decoded_ids_buffer_or.Error().Message()),
++            std::move(callback));
++        return;
++      }
++      decoded_ids_buffer = std::move(decoded_ids_buffer_or.Value());
++    }
+ 
+     if (runtime_debugger_ != nullptr) {
+       runtime_debugger_->SetActiveDebugSession(session_id);
+     }
+ 
++    litert_lm_native::npu::Scope executing(litert_lm_native::npu::executing,
++                                           turn.get());
+     auto responses = Tasks::Decode(
+         *llm_executor.value(), *tokenizer_, *session_info->stop_token_detector,
+         num_output_candidates, session_info->benchmark_info, optional_sampler,
+--- a/runtime/framework/resource_management/threaded_execution_manager.cc
++++ b/runtime/framework/resource_management/threaded_execution_manager.cc
+@@ -13,6 +13,7 @@
+ // limitations under the License.
+ 
+ #include "runtime/framework/resource_management/threaded_execution_manager.h"
++#include "bridge/npu_observation.h"
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -975,11 +976,15 @@
+     absl::flat_hash_set<TaskId> dep_tasks,
+     std::shared_ptr<std::atomic<bool>> absl_nonnull cancelled,
+     absl::AnyInvocable<void(absl::StatusOr<Responses>)> callback) {
++  auto turn = litert_lm_native::npu::scheduling;
++  litert_lm_native::npu::Scope leave_scheduler(
++      litert_lm_native::npu::scheduling, std::shared_ptr<litert_lm_native::npu::Turn>());
+   if (callback == nullptr) {
+     callback = [](absl::StatusOr<Responses> responses) {};
+   }
+ 
+   auto task = [this, task_id, session_id,
++               turn = std::move(turn),
+                inputs = std::move(inputs)]() mutable -> void {
+     auto task_info = StartTask(task_id);
+     if (!task_info.ok()) {
+@@ -1072,6 +1077,8 @@
+       runtime_debugger_->SetActiveDebugSession(session_id);
+     }
+ 
++    litert_lm_native::npu::Scope executing(litert_lm_native::npu::executing,
++                                           turn.get());
+     auto responses =
+         Tasks::Prefill(*llm_executor.value(), *executor_inputs,
+                        /*wait_for_completion=*/true,
+@@ -1124,6 +1131,9 @@
+     int max_output_tokens, std::optional<int> thinking_token_budget,
+     std::vector<int> thinking_start_token_ids,
+     std::vector<int> thinking_end_token_ids, std::vector<int> draft_token_ids) {
++  auto turn = litert_lm_native::npu::scheduling;
++  litert_lm_native::npu::Scope leave_scheduler(
++      litert_lm_native::npu::scheduling, std::shared_ptr<litert_lm_native::npu::Turn>());
+   if (callback == nullptr) {
+     callback = [](absl::StatusOr<Responses> responses) {};
+   }
+@@ -1139,6 +1149,7 @@
+   }
+ 
+   auto task = [this, task_id, session_id,
++               turn = std::move(turn),
+                repetition_penalty_config = std::move(repetition_penalty_config),
+                no_repeat_ngram_config = std::move(no_repeat_ngram_config),
+                suppress_tokens_config = std::move(suppress_tokens_config),
+@@ -1185,27 +1196,28 @@
+     session_info->stop_token_detector->ResetBatch(num_output_candidates);
+     std::optional<Tasks::ExternalSampler> optional_sampler = std::nullopt;
+     std::optional<litert::TensorBuffer> decoded_ids_buffer = std::nullopt;
+-      if (session_info->sampler != nullptr) {
+-        optional_sampler =
+-            Tasks::ExternalSampler{.sampler = session_info->sampler.get(),
+-                                   .rng = &session_info->sampler_rng};
+-        std::vector<int> decoded_ids(num_output_candidates,
+-                                     session_info->last_prefill_token_id);
+-        auto decoded_ids_buffer_or =
+-            CopyToTensorBuffer<int>(decoded_ids, {num_output_candidates, 1});
+-        if (!decoded_ids_buffer_or.HasValue()) {
+-          llm_executor.value().reset();
+-          callback(
+-              absl::InternalError(decoded_ids_buffer_or.Error().Message()));
+-          return;
+-        }
+-        decoded_ids_buffer = std::move(decoded_ids_buffer_or.Value());
+-      }
++    if (session_info->sampler != nullptr) {
++      optional_sampler =
++          Tasks::ExternalSampler{.sampler = session_info->sampler.get(),
++                                 .rng = &session_info->sampler_rng};
++      std::vector<int> decoded_ids(num_output_candidates,
++                                   session_info->last_prefill_token_id);
++      auto decoded_ids_buffer_or =
++          CopyToTensorBuffer<int>(decoded_ids, {num_output_candidates, 1});
++      if (!decoded_ids_buffer_or.HasValue()) {
++        llm_executor.value().reset();
++        callback(absl::InternalError(decoded_ids_buffer_or.Error().Message()));
++        return;
++      }
++      decoded_ids_buffer = std::move(decoded_ids_buffer_or.Value());
++    }
+ 
+     if (runtime_debugger_ != nullptr) {
+       runtime_debugger_->SetActiveDebugSession(session_id);
+     }
+ 
++    litert_lm_native::npu::Scope executing(litert_lm_native::npu::executing,
++                                           turn.get());
+     auto responses = Tasks::Decode(
+         *llm_executor.value(), *tokenizer_, *session_info->stop_token_detector,
+         num_output_candidates, session_info->benchmark_info, optional_sampler,

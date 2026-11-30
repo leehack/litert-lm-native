@@ -321,6 +321,9 @@ explicit backpressure, finish, reset, and between-window cancellation. See
 smoke. Apple packaging intentionally keeps the source-built runtime for these
 tags; an official C-binary wrapper cannot recover omitted ASR C++ objects.
 
+The optional [Android NPU placement ABI](docs/android_npu_placement.md) reports
+primary-model partition admission and completed vendor work for an individual turn.
+
 LiteRT-LM v0.20.0 exports `litert_lm_native_text_lora_abi_version()` (1)
 and `litert_lm_native_supports_text_lora()` (0). Refuse text adapters unless
 both exports are present, the ABI is 1, and support is 1. The upstream session

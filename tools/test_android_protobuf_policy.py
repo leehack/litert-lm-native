@@ -150,7 +150,7 @@ class AndroidProtobufLinkerTest(unittest.TestCase):
 
     def compile(self, directory, arch, *, private=True, global_flag=True, missing=None, alignment=16384, dependency=None):
         directory.mkdir(parents=True, exist_ok=True)
-        required = {symbol.decode() for symbol in required_c_api_symbols('v0.19.0') + required_bridge_symbols('v0.19.0')}
+        required = {symbol.decode() for symbol in required_c_api_symbols('v0.20.0') + required_bridge_symbols('v0.20.0')}
         public = required | set(android_static_gpu_sampler_symbols('v0.19.0')) | {'LiteRtAcceleratorImpl'}
         self.assertFalse(any('protobuf' in symbol for symbol in public))
         source = directory / 'fixture.cc'

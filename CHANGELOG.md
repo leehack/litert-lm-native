@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an optional Android NPU preflight and per-turn placement signal for the primary text model.
+
 - Export a versioned text LoRA capability probe so consumers can refuse unsupported adapters before creating a session.
 
 - Restore sampler-managed lookahead for macOS linear-attention models after the v0.20.0 CPU and Metal comparison passed.
