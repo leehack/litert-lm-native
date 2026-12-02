@@ -60,6 +60,14 @@ class LiteRtLmSymbolsTest(unittest.TestCase):
         for tag in ("v0.19.0", "v0.19.1", "v0.20.0"):
             self.assertEqual(in_process_litert_abi_version(tag), 1)
 
+    def test_npu_turn_progress_exports_are_required_for_current_builds(self) -> None:
+        progress = {
+            b"litert_lm_native_npu_turn_progress_abi_version",
+            b"litert_lm_native_npu_turn_participating",
+        }
+        self.assertTrue(progress.issubset(required_bridge_symbols("v0.20.0")))
+        self.assertTrue(progress.isdisjoint(required_bridge_symbols("v0.19.1")))
+
 
 if __name__ == "__main__":
     unittest.main()
