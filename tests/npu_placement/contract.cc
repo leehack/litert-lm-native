@@ -6,9 +6,12 @@
 
 namespace npu = litert_lm_native::npu;
 struct LiteRtLmEngine {};
+struct LiteRtLmStreamChunk {};
 struct LiteRtLmConversation {
   bool primary, cpu_only, sync, succeeds, cancelled;
   std::shared_ptr<npu::Turn> queued;
+  LiteRtLmStreamCallback callback = nullptr;
+  void *callback_data = nullptr;
 };
 
 static bool registered, admissible;
@@ -38,6 +41,8 @@ LiteRtLmStatusCode litert_lm_engine_create(const LiteRtLmEngineSettings *,
 
 static void Generate(LiteRtLmConversation &c) {
   auto turn = std::move(c.queued);
+  const auto callback = std::exchange(c.callback, nullptr);
+  auto *callback_data = std::exchange(c.callback_data, nullptr);
   npu::Scope task(npu::executing, turn.get());
   npu::Scope primary(npu::invoking_primary,
                      c.primary ? npu::executing : nullptr);
@@ -51,15 +56,23 @@ static void Generate(LiteRtLmConversation &c) {
   }
   if (c.primary && c.cpu_only && c.succeeds)
     turn->cpu_only = true;
+  LiteRtLmStreamChunk chunk;
+  if (callback)
+    callback(callback_data, &chunk);
   turn->Finish(!c.cancelled);
+  if (callback)
+    callback(callback_data, nullptr);
 }
 
 LiteRtLmStatusCode litert_lm_conversation_send_message_stream(
     LiteRtLmConversation *c, const char *message, const char *,
-    const LiteRtLmConversationOptionalArgs *, LiteRtLmStreamCallback, void *) {
+    const LiteRtLmConversationOptionalArgs *, LiteRtLmStreamCallback callback,
+    void *callback_data) {
   if (!message)
     return kLiteRtLmStatusInvalidArgument;
   c->queued = std::exchange(npu::request, nullptr);
+  c->callback = callback;
+  c->callback_data = callback_data;
   return kLiteRtLmStatusOk;
 }
 
@@ -75,6 +88,8 @@ LiteRtLmStatusCode litert_lm_conversation_send_message(
 
 int main() {
   assert(litert_lm_native_npu_abi_version() == 1);
+  assert(litert_lm_native_npu_turn_progress_abi_version() == 1);
+  assert(litert_lm_native_npu_turn_participating(nullptr) == 0);
   litert::lm::Settings native{litert::lm::Backend::NPU};
   LiteRtLmEngineSettings settings{&native};
   LiteRtLmEngine *engine = nullptr;
@@ -120,22 +135,25 @@ int main() {
   LiteRtLmConversation async{true, false, false, true, false, nullptr};
   LiteRtLmConversation auxiliary{false, false, true, true, false, nullptr};
   LiteRtLmConversation cancelled{true, false, true, true, true, nullptr};
-  auto run = [&](LiteRtLmConversation &c, int result) {
+  auto run = [&](LiteRtLmConversation &c, int result, int participating) {
     auto *t = litert_lm_native_npu_turn_create();
+    assert(litert_lm_native_npu_turn_participating(t) == 0);
     assert(litert_lm_native_npu_send(t, &c, "{}", nullptr, nullptr, nullptr) ==
            kLiteRtLmStatusOk);
     assert(litert_lm_native_npu_turn_read(t) == result);
+    assert(litert_lm_native_npu_turn_participating(t) == participating);
     assert(litert_lm_native_npu_send(t, &c, "{}", nullptr, nullptr, nullptr) ==
            kLiteRtLmStatusInvalidArgument);
     litert_lm_native_npu_turn_delete(&t);
     assert(litert_lm_native_npu_turn_read(t) == kNpuTurnReleased);
+    assert(litert_lm_native_npu_turn_participating(t) == 0);
   };
-  run(partial, kNpuTurnParticipated);
-  run(cpu, kNpuTurnCpuFallback);
-  run(failed, kNpuTurnNoEvidence);
-  run(async, kNpuTurnNoEvidence);
-  run(auxiliary, kNpuTurnNoEvidence);
-  run(cancelled, kNpuTurnAborted);
+  run(partial, kNpuTurnParticipated, 1);
+  run(cpu, kNpuTurnCpuFallback, 0);
+  run(failed, kNpuTurnNoEvidence, 0);
+  run(async, kNpuTurnNoEvidence, 0);
+  run(auxiliary, kNpuTurnNoEvidence, 0);
+  run(cancelled, kNpuTurnAborted, 1);
 
   for (bool streaming : {false, true}) {
     auto *turn = litert_lm_native_npu_turn_create();
@@ -147,27 +165,47 @@ int main() {
                                                   nullptr, nullptr, nullptr);
     assert(status == kLiteRtLmStatusInvalidArgument);
     assert(litert_lm_native_npu_turn_read(turn) == kNpuTurnAborted);
+    assert(litert_lm_native_npu_turn_participating(turn) == 0);
     litert_lm_native_npu_turn_delete(&turn);
   }
 
   auto *a = litert_lm_native_npu_turn_create();
   auto *b = litert_lm_native_npu_turn_create();
-  litert_lm_native_npu_send_stream(a, &partial, "{}", nullptr, nullptr, nullptr,
-                                   nullptr);
-  litert_lm_native_npu_send_stream(b, &async, "{}", nullptr, nullptr, nullptr,
-                                   nullptr);
+  struct CallbackState {
+    LiteRtLmNativeNpuTurn *turn;
+    int participating;
+    int terminal;
+    int calls = 0;
+  };
+  CallbackState first{a, 1, kNpuTurnParticipated};
+  CallbackState second{b, 0, kNpuTurnCpuFallback};
+  auto observe = [](void *data, const LiteRtLmStreamChunk *chunk) {
+    auto &state = *static_cast<CallbackState *>(data);
+    assert(state.calls == (chunk ? 0 : 1));
+    ++state.calls;
+    assert(litert_lm_native_npu_turn_participating(state.turn) ==
+           state.participating);
+    assert(litert_lm_native_npu_turn_read(state.turn) ==
+           (chunk ? kNpuTurnPending : state.terminal));
+  };
+  assert(litert_lm_native_npu_send_stream(a, &partial, "{}", nullptr, nullptr,
+                                         observe, &first) == kLiteRtLmStatusOk);
+  assert(litert_lm_native_npu_send_stream(b, &cpu, "{}", nullptr, nullptr,
+                                         observe, &second) == kLiteRtLmStatusOk);
   assert(litert_lm_native_npu_turn_read(a) == kNpuTurnPending);
+  assert(litert_lm_native_npu_turn_participating(a) == 0);
   std::thread worker([&] { Generate(partial); });
-  Generate(async);
+  Generate(cpu);
   worker.join();
+  assert(first.calls == 2 && second.calls == 2);
   assert(litert_lm_native_npu_turn_read(a) == kNpuTurnParticipated);
-  assert(litert_lm_native_npu_turn_read(b) == kNpuTurnNoEvidence);
+  assert(litert_lm_native_npu_turn_read(b) == kNpuTurnCpuFallback);
   litert_lm_native_npu_turn_delete(&a);
   litert_lm_native_npu_turn_delete(&b);
   a = litert_lm_native_npu_turn_create();
   litert_lm_native_npu_send_stream(a, &partial, "{}", nullptr, nullptr, nullptr,
                                    nullptr);
   litert_lm_native_npu_turn_delete(&a);
-  run(async, kNpuTurnNoEvidence);
+  run(async, kNpuTurnNoEvidence, 0);
   Generate(partial);
 }

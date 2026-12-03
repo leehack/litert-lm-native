@@ -42,3 +42,22 @@ plans contain only recognized CPU kernels. An unrecognized kernel, an async
 submission alone, and activity in an auxiliary graph yield no placement proof.
 A device support claim requires exercising that vendor, model and runtime on
 hardware.
+
+## Optional turn progress ABI v1
+
+With placement ABI 1 available, probe for both
+`litert_lm_native_npu_turn_progress_abi_version` and
+`litert_lm_native_npu_turn_participating`. Use the progress read only when the
+version returns 1. With a missing export or another version, use the terminal
+placement result alone.
+
+Read `litert_lm_native_npu_turn_participating(turn)` from a data callback to
+learn whether the turn has already completed a qualifying synchronous vendor
+invoke. The atomic read returns 1 as soon as this happens and remains 1 for the
+life of the handle, even if the turn later fails or is cancelled. It returns 0
+for NULL, a fresh handle, or a turn with no qualifying dispatch, including a
+CPU-only turn. Serialize the read with handle deletion.
+
+Continue to check the terminal result from `litert_lm_native_npu_turn_read`.
+Placement ABI 1 still reports `pending` during data callbacks and settles
+before the final callback.

@@ -106,6 +106,13 @@ int32_t litert_lm_native_npu_turn_read(const LiteRtLmNativeNpuTurn *turn) {
   return turn ? turn->state->result.load() : kNpuTurnReleased;
 }
 
+int32_t litert_lm_native_npu_turn_progress_abi_version(void) { return 1; }
+
+int32_t litert_lm_native_npu_turn_participating(
+    const LiteRtLmNativeNpuTurn *turn) {
+  return turn && turn->state->sync_dispatch.load();
+}
+
 void litert_lm_native_npu_turn_delete(LiteRtLmNativeNpuTurn **turn) {
   if (turn)
     delete std::exchange(*turn, nullptr);

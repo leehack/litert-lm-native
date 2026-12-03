@@ -35,6 +35,15 @@ LITERT_LM_BRIDGE_EXPORT LiteRtLmStatusCode litert_lm_native_npu_send_stream(
     LiteRtLmStreamCallback callback, void *callback_data);
 LITERT_LM_BRIDGE_EXPORT int32_t
 litert_lm_native_npu_turn_read(const LiteRtLmNativeNpuTurn *turn);
+
+LITERT_LM_BRIDGE_EXPORT int32_t
+litert_lm_native_npu_turn_progress_abi_version(void);
+// Returns 1 after successful synchronous primary-model NPU dispatch, including
+// during a stream callback, or 0 for NULL or no observation. The observation
+// remains set for the handle's lifetime, including on a later error or cancel.
+LITERT_LM_BRIDGE_EXPORT int32_t
+litert_lm_native_npu_turn_participating(const LiteRtLmNativeNpuTurn *turn);
+
 // Clears the caller's handle. Serialize deletion with API calls on the handle.
 LITERT_LM_BRIDGE_EXPORT void
 litert_lm_native_npu_turn_delete(LiteRtLmNativeNpuTurn **turn);
