@@ -72,6 +72,12 @@ from stream_finish_reason_patch import (
 )
 from windows_dxc import stage_windows_dxc
 from windows_engine_fd_patch import apply as patch_windows_engine_fd
+from windows_ml_drift_patch import (
+    ML_DRIFT_ARCHIVE_SHA256,
+    ML_DRIFT_REF,
+    declare_windows_ml_drift_patch,
+    verify_postimage as verify_windows_ml_drift_postimage,
+)
 import windows_runtime
 from xnnpack_pf32_sme2_patch import (
     XNNPACK_SHA256,
@@ -502,6 +508,11 @@ def build_runtime(
         patch_upstream_workspace(source_root, patch_litert_carries=True, patch_npu=True)
     patch_huggingface_token_bytes(source_root, upstream_tag)
     if platform == "windows":
+        workspace = source_root / "WORKSPACE"
+        text = workspace.read_text(encoding="utf-8")
+        patched = declare_windows_ml_drift_patch(text)
+        if patched != text:
+            workspace.write_text(patched, encoding="utf-8")
         patch_windows_engine_fd(source_root, upstream_tag)
     else:
         apply_android_gpu_safety(source_root, upstream_tag)
@@ -562,6 +573,8 @@ def build_runtime(
         "litert": (LITERT_ARCHIVE_SHA256, f"LiteRT-{LITERT_REF}"),
         "XNNPACK": (XNNPACK_SHA256, f"XNNPACK-{XNNPACK_COMMIT}"),
     }
+    if platform == "windows":
+        pins["ml_drift"] = (ML_DRIFT_ARCHIVE_SHA256, f"ml-drift-{ML_DRIFT_REF}")
     workspace_rc = source_root / ".bazelrc"
     rc_text = workspace_rc.read_text(encoding="utf-8") if workspace_rc.is_file() else ""
     with tempfile.TemporaryDirectory(prefix="litert-bazel-") as temp:
@@ -581,6 +594,9 @@ def build_runtime(
         run([*startup, "build", *options, bazel_target], source_root)
     verify_xnnpack_postimages(source_root)
     verify_litert_carry_postimages(source_root, npu=platform == "android")
+    if platform == "windows":
+        ml_drift = (source_root / "bazel-out").resolve().parents[2] / "external" / "ml_drift"
+        verify_windows_ml_drift_postimage(ml_drift)
 
     if "output" in target:
         output = source_root / target["output"]

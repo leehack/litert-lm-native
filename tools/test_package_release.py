@@ -48,6 +48,7 @@ class PackageReleaseTest(unittest.TestCase):
                              ["asr-untimed-overlap"] + ["npu-placement-observation"] * 14
                              + ["stream-finish-reason"] * len(FINISH_REASON_SOURCES)
                              + ["android-qwen3-gpu-safety"] * 2 + ["android-automatic-gpu"] * 2 + ["windows-engine-fd"]
+                             + ["windows-ml-drift-vulkan-version"]
                              + ["xnnpack-pf32-sme2"] * 4 + ["xnnpack-pqs8-qc4w-sme2"]
                              + ["huggingface-token-bytes"] * 6
                              + ["litert-xnnpack-fresh-cache"] * 2)

@@ -54,7 +54,8 @@ class V020DecisionsTest(unittest.TestCase):
         self.assertEqual(sum(item["id"] == "litert-stage-spatial-tensors" for item in recorded), 4)
         self.assertEqual({r["id"] for r in records}, {
             "asr-untimed-overlap", "stream-finish-reason", "android-qwen3-gpu-safety",
-            "windows-engine-fd", "xnnpack-pf32-sme2", "xnnpack-pqs8-qc4w-sme2",
+            "windows-engine-fd", "windows-ml-drift-vulkan-version",
+            "xnnpack-pf32-sme2", "xnnpack-pqs8-qc4w-sme2",
             "huggingface-token-bytes",
             "android-automatic-gpu", "litert-xnnpack-fresh-cache", "npu-placement-observation",
         })

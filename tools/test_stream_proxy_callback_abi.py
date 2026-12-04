@@ -150,12 +150,16 @@ class StreamProxyCallbackAbiTest(unittest.TestCase):
                     self.assertEqual(source_getter_abi(mode), manifest_for(tag)["abi"]["streamProxyCallback"])
 
     def test_all_bazel_targets_select_the_metadata_callback_mode(self) -> None:
+        from test_windows_ml_drift_patch import WORKSPACE as ML_DRIFT_WORKSPACE
+
         source = (ROOT / "native/bridge/BUILD.bazel").read_text()
         self.assertIn('define_values = {"litert_lm_stream_chunk_api": "true"}', source)
         self.assertIn('\":stream_chunk_api\": [\"LITERT_LM_STREAM_CHUNK_API=1\"]', source)
         for platform, arch in build_upstream_runtime.RUNTIME_TARGETS:
             for tag, expected in (("v0.20.1", 2),):
                 with self.subTest(platform=platform, arch=arch, tag=tag), tempfile.TemporaryDirectory() as temp, ExitStack() as mocks:
+                    if platform == "windows":
+                        (Path(temp) / "WORKSPACE").write_text(ML_DRIFT_WORKSPACE, encoding="utf-8")
                     for name in (
                         "patch_asr_untimed_overlap", "patch_android_automatic_gpu",
                         "patch_stream_finish_reason", "patch_huggingface_token_bytes",

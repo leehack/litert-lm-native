@@ -22,6 +22,9 @@ from litert_source_pins import (
     LITERT_REF,
 )
 from test_runtime_dependency_utils import write_elf_with_exports
+from test_windows_ml_drift_patch import WORKSPACE as ML_DRIFT_WORKSPACE
+from windows_ml_drift_patch import ARCHIVE_HEADER as ML_DRIFT_ARCHIVE_HEADER
+from windows_ml_drift_patch import PATCH_ATTRIBUTES as ML_DRIFT_PATCH_ATTRIBUTES
 from xnnpack_pf32_sme2_patch import (
     TENSORFLOW_ARCHIVE,
     TENSORFLOW_REF,
@@ -287,12 +290,13 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                         )
                     self.assertEqual(workspace.read_text(encoding="utf-8"), drift)
 
-    def test_windows_keeps_upstream_workspace_and_applies_engine_fd_patch(self) -> None:
+    def test_windows_adds_only_the_ml_drift_workspace_patch_and_engine_fd_carry(self) -> None:
         call = "tf_workspace2()\n"
         original = (
             f'TENSORFLOW_REF = "{TENSORFLOW_REF}"\n'
             'load("@org_tensorflow//tensorflow:workspace2.bzl", "tf_workspace2")\n\n'
             + call
+            + ML_DRIFT_WORKSPACE
         )
         with tempfile.TemporaryDirectory() as temp, patch.multiple(
             build_upstream_runtime,
@@ -319,14 +323,21 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 with self.subTest(platform=platform, tag=tag):
                     workspace.write_text(original, encoding="utf-8")
                     fd_patch.reset_mock()
+                    calls["fetch_audited_archives"].reset_mock()
                     for _ in range(2):
                         with self.assertRaisesRegex(RuntimeError, "Bazel reached"):
                             build_upstream_runtime.build_runtime(root, platform, "x64", tag, None)
-                    self.assertEqual(workspace.read_text(encoding="utf-8"), original)
+                    pins = calls["fetch_audited_archives"].call_args.args[-1]
                     if platform == "windows":
+                        self.assertEqual(workspace.read_text(encoding="utf-8"), original.replace(
+                            ML_DRIFT_ARCHIVE_HEADER, ML_DRIFT_ARCHIVE_HEADER + ML_DRIFT_PATCH_ATTRIBUTES,
+                        ))
+                        self.assertIn("ml_drift", pins)
                         self.assertEqual([invocation.args for invocation in fd_patch.call_args_list],
                                          [(root, tag), (root, tag)])
                     else:
+                        self.assertEqual(workspace.read_text(encoding="utf-8"), original)
+                        self.assertNotIn("ml_drift", pins)
                         fd_patch.assert_not_called()
 
     def test_source_root_verifies_resolved_archives_before_compilation(self) -> None:

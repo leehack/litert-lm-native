@@ -28,6 +28,7 @@ the patched shader and carry postimages.
 | Linux XNNPACK fresh cache | Keep and repin the LiteRT cache files. |
 | XNNPACK PF32 and PQS8/QC4W | Keep in order. The new XNNPACK commit changes `gemm-config.c` digests. The three PF32 kernel files retain their digests. |
 | Windows TensorFlow Android rules | Use TensorFlow's `build_bazel_rules_android` v0.1.1 declaration. It has no repository shell edits. The Windows PR lane builds from cold cache. |
+| Windows ML Drift Vulkan version initialization | Restore the four explicit unsigned casts from the prior ML Drift pin. The Windows build verifies the patched header in Bazel's resolved ML Drift archive. |
 | Spatial tensor staging | Retire the owner backport. LiteRT 2.4.1 includes [`aa9e40cd`](https://github.com/google-ai-edge/LiteRT/commit/aa9e40cd5e2d892b3a5d8579a7ec6faa696e321e). The build verifies the WebGPU and Vulkan source digests. |
 
 ## Spatial-staging comparison
