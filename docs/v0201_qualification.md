@@ -72,3 +72,57 @@ Upstream no longer derives the compiler plugin directory from the dispatch
 directory. The NPU executor adds context save/restore and multi-token rollback.
 Tensor G6, Qualcomm, MediaTek, and Android GPU qualification are pending for
 this baseline.
+
+## Workaround inventory
+
+This is the [#19](https://github.com/leehack/litert-lm-native/issues/19)
+inventory for v0.20.1. Each source carry is a `upstream.sourcePatches` id in the
+schema 2 manifest published with every release; the Dawn rollback is an
+`upstream.prebuiltOverrides` record. The checked-in root `manifest.json` is a
+placeholder that `tools/package_release.py` overwrites when packaging, not
+release provenance.
+
+| Workaround | Manifest record | Upstream state | Retire when |
+| --- | --- | --- | --- |
+| ASR C ABI bridge | `abi.asrBridge` | No upstream ASR C API ([LiteRT-LM#3058](https://github.com/google-ai-edge/LiteRT-LM/issues/3058)) | A tagged upstream ASR C ABI offers push PCM, backpressure, reset and cancel, and llamadart migrates. `has_asr_bridge` fails closed after v0.20.1. |
+| Untimed ASR overlap alignment | `asr-untimed-overlap` | [Unposted draft](asr_untimed_overlap_upstream_issue.md) | A tagged equivalent passes the model-free negative suite and packaged real-model proof. |
+| Stream finish reasons ([#78](https://github.com/leehack/litert-lm-native/issues/78)) | `stream-finish-reason` | C API 1.2 on upstream `main` reports `stop` for both a stop token and the output budget | Upstream distinguishes stop token, output budget and full context. |
+| Per-turn token usage ([#91](https://github.com/leehack/litert-lm-native/issues/91)) | `stream-usage` | C API 1.2 on upstream `main` adds executor statistics, not exact per-turn counts | Upstream reports per-turn prompt and completion counts without stop tokens, including cancelled turns. |
+| Android NPU placement and turn progress ([#137](https://github.com/leehack/litert-lm-native/issues/137)) | `npu-placement-observation` | No upstream equivalent | Upstream reports primary-graph admission and completed NPU dispatch. |
+| Android Qwen3 GPU preflight | `android-qwen3-gpu-safety` | The C API enters the engine factory without refusing affected devices | Upstream fails safely on affected Android GPUs. |
+| Android automatic GPU backend | `android-automatic-gpu` | Upstream BUILD forces the WebGPU define in executors | Upstream links OpenCL and WebGPU accelerators and samplers together. |
+| Android Dawn rollback | `prebuiltOverrides` | [LiteRT-LM#2202](https://github.com/google-ai-edge/LiteRT-LM/issues/2202) open; the Pixel 9 Pro `VK_ERROR_DEVICE_LOST` repro is unfiled | Repeated Gemma 4 and Qwen GPU runs pass on Pixel 9 Pro (Mali-G715) without the rollback. |
+| Hugging Face grammar token bytes ([#100](https://github.com/leehack/litert-lm-native/issues/100)) | `huggingface-token-bytes` | No upstream ByteLevel inversion or whitespace bound | A tagged release exposes ByteLevel bytes with whitespace and depth guards, and the Qwen3 schema qualifier passes. |
+| XNNPACK PF32 SME2 rollback ([#82](https://github.com/leehack/litert-lm-native/issues/82)) | `xnnpack-pf32-sme2` | [XNNPACK#11789](https://github.com/google/XNNPACK/issues/11789) open; v0.20.1 pins XNNPACK `d89ef666` | A tagged release pins a fixed XNNPACK and M4 Max multithreaded f32 runs are deterministic. |
+| XNNPACK PQS8/QC4W SME2 opt-out ([#84](https://github.com/leehack/litert-lm-native/issues/84)) | `xnnpack-pqs8-qc4w-sme2` | [XNNPACK#11793](https://github.com/google/XNNPACK/issues/11793) open | A tagged release pins an XNNPACK with a single-row SME2 kernel and SME2 decode speed matches. |
+| Linux XNNPACK fresh cache ([#116](https://github.com/leehack/litert-lm-native/issues/116)) | `litert-xnnpack-fresh-cache` | Not yet reported to LiteRT; see [the facts below](#linux-xnnpack-cache-delete-stall) | A tagged LiteRT avoids the zero-length truncate on fresh caches or publishes caches atomically, and a cold Linux ext4 delete takes under 500 ms. |
+| Windows C API file descriptor macro | `windows-engine-fd` | v0.20.1 `c/engine.cc` still has an `#ifdef` inside a macro argument | Upstream removes the directive from the macro argument. |
+| Windows ML Drift Vulkan version casts | `windows-ml-drift-vulkan-version` | ML Drift `1b18771f` `gpu_info.h` fails MSVC C2397 | A tagged release pins an ML Drift without the narrowing. |
+
+Retired by v0.20.0 or v0.20.1: the iOS Metal accelerator framework path (static
+Metal is linked) and spatial tensor staging (LiteRT `aa9e40cd`).
+
+### Linux XNNPACK cache delete stall
+
+Facts for the LiteRT report that would retire `litert-xnnpack-fresh-cache`
+([#116](https://github.com/leehack/litert-lm-native/issues/116),
+[#131](https://github.com/leehack/litert-lm-native/pull/131)):
+
+- `MMapWeightCacheProvider::StartBuild` opens a path-owned cache with
+  `O_CREAT | O_TRUNC`, and `WeightCacheBuilder::Start` calls `ftruncate(0)`
+  again (`tflite/delegates/xnnpack/weight_cache.cc`). With ext4
+  `auto_da_alloc`, writing roughly 600 MB after a zero-length truncate makes
+  the final release flush synchronously.
+- On GCE e2-standard-4, Ubuntu 24.04 x64, pd-balanced ext4, Qwen3-0.6B: a cold
+  CPU engine delete took a 3.758 s median against 109 ms warm. 3.650 s was the
+  final cache `munmap`.
+- The carry opens a new Linux cache with `O_CREAT | O_EXCL` and skips the
+  truncate for it: cold delete fell to 110 ms. An existing cache and a
+  caller-supplied descriptor keep the upstream truncate, so rebuilding a stale
+  cache still takes about 3.8 s.
+- `xnnpack_delegate.cc` rewrites the index in place on the mapped file, so
+  dropping the truncate for existing files would expose the published cache to
+  interrupted writes. The full fix is atomic publication of a synced private
+  file, which belongs upstream.
+
+Not measured: Linux arm64 timing and power-loss recovery.
