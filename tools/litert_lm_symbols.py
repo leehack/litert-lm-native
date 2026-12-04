@@ -53,6 +53,12 @@ NPU_TURN_PROGRESS_SYMBOLS = [
     b"litert_lm_native_npu_turn_participating",
 ]
 
+NPU_RESOLVED_SETTINGS_SYMBOLS = [
+    b"litert_lm_native_npu_resolved_settings_abi_version",
+    b"litert_lm_native_npu_resolved_settings_struct_size",
+    b"litert_lm_native_npu_preflight_with_settings",
+]
+
 BRIDGE_SYMBOLS = [
     b"stream_proxy_callback_abi_version",
     b"stream_proxy_load_global",
@@ -215,6 +221,7 @@ def required_bridge_symbols(upstream_tag: str) -> list[bytes]:
     if is_at_least(upstream_tag, (0, 20, 0)):
         symbols.extend(NPU_PLACEMENT_SYMBOLS)
         symbols.extend(NPU_TURN_PROGRESS_SYMBOLS)
+        symbols.extend(NPU_RESOLVED_SETTINGS_SYMBOLS)
     if has_asr_bridge(upstream_tag):
         symbols.extend(V0_16_ASR_BRIDGE_SYMBOLS)
     return symbols

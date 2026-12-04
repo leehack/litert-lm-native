@@ -323,6 +323,8 @@ tags; an official C-binary wrapper cannot recover omitted ASR C++ objects.
 
 The optional [Android NPU placement ABI](docs/android_npu_placement.md) reports
 primary-model partition admission and completed vendor work for an individual turn.
+Its optional resolved-settings report shows which handwritten NPU options the
+executor took from the model metadata, the engine settings or the defaults.
 
 LiteRT-LM v0.20.0 exports `litert_lm_native_text_lora_abi_version()` (1)
 and `litert_lm_native_supports_text_lora()` (0). Refuse text adapters unless

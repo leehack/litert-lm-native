@@ -82,6 +82,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             verify_carried_dependency_pins=DEFAULT,
             patch_android_automatic_gpu=DEFAULT,
             apply_npu_placement=DEFAULT,
+            apply_npu_resolved_settings=DEFAULT,
             patch_upstream_workspace=DEFAULT,
             patch_asr_untimed_overlap=DEFAULT,
             patch_stream_finish_reason=DEFAULT,

@@ -57,6 +57,7 @@ from npu_placement_patch import (
     LITERT_SOURCES as NPU_SOURCES,
     apply as apply_npu_placement,
 )
+from npu_resolved_settings_patch import apply as apply_npu_resolved_settings
 from runtime_dependency_utils import (
     elf_exported_symbols,
     elf_has_global_flag,
@@ -522,6 +523,7 @@ def build_runtime(
     patch_stream_usage(source_root, upstream_tag)
     if platform == "android":
         apply_npu_placement(source_root, upstream_tag)
+        apply_npu_resolved_settings(source_root, upstream_tag)
         patch_upstream_workspace(source_root, patch_litert_carries=True, patch_npu=True)
     patch_huggingface_token_bytes(source_root, upstream_tag)
     if platform == "windows":

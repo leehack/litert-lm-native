@@ -50,6 +50,7 @@ class PackageReleaseTest(unittest.TestCase):
             records = manifest["upstream"]["sourcePatches"]
             self.assertEqual([record["id"] for record in records],
                              ["asr-untimed-overlap"] + ["npu-placement-observation"] * 14
+                             + ["npu-resolved-settings"] * 3
                              + ["stream-finish-reason"] * len(FINISH_REASON_SOURCES)
                              + ["stream-usage"] * len(USAGE_SOURCES)
                              + ["android-qwen3-gpu-safety"] * 2 + ["android-automatic-gpu"] * 2 + ["windows-engine-fd"]

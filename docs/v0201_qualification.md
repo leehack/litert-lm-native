@@ -22,6 +22,7 @@ the patched shader and carry postimages.
 | --- | --- |
 | Stream finish reasons | Keep. Refresh digests for the upstream conversation implementation and header. |
 | Stream token usage | Add ([#91](https://github.com/leehack/litert-lm-native/issues/91)). Applies after the finish-reason patch. Of its sources, only the conversation implementation and header differ between v0.20.0 and v0.20.1, in rewinding configuration outside the patched code. |
+| Resolved NPU settings | Add ([#136](https://github.com/leehack/litert-lm-native/issues/136)). Applies after NPU observation on Android; its executor BUILD and NPU executor preimages are the observation postimages. Upstream defaults are unchanged. |
 | NPU placement and turn progress | Keep. Rebase the observation dependency for the reworked NPU executor. Keep the LiteRT observation hooks on the new runtime source. Refresh the conversation and execution-manager context and digests onto the usage postimages. |
 | Android automatic GPU and Qwen3 preflight | Keep. The executor BUILD file receives the automatic-GPU patch before the NPU placement patch. |
 | Android Dawn | Keep both checksum-pinned rollback libraries pending Pixel Mali qualification. Validate the linked runtime's imports against the packaged libraries' exports. |
