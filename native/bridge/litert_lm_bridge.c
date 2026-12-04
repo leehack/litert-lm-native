@@ -31,6 +31,10 @@ LITERT_LM_BRIDGE_EXPORT int32_t stream_proxy_callback_abi_version(void) {
 #error "LITERT_LM_FINISH_REASON_API requires LITERT_LM_STREAM_CHUNK_API"
 #endif
 
+#if defined(LITERT_LM_USAGE_API) && !defined(LITERT_LM_STREAM_CHUNK_API)
+#error "LITERT_LM_USAGE_API requires LITERT_LM_STREAM_CHUNK_API"
+#endif
+
 // Finish-reason wire values returned by stream_proxy_get_finish_reason.
 enum {
   STREAM_PROXY_FINISH_REASON_UNKNOWN = 0,
@@ -81,6 +85,13 @@ extern const char *litert_lm_stream_chunk_get_error(
 extern int litert_lm_native_stream_chunk_get_finish_reason(
     const LiteRtLmStreamChunk *chunk);
 #endif
+#if defined(LITERT_LM_USAGE_API)
+// Defined in the runtime by stream_usage_v0201.patch.
+extern LiteRtLmNativeUsage litert_lm_native_stream_chunk_usage(
+    const LiteRtLmStreamChunk *chunk);
+extern LiteRtLmNativeUsage litert_lm_native_conversation_usage(
+    const struct LiteRtLmConversation *conversation);
+#endif
 
 typedef void (*stream_proxy_upstream_callback_t)(
     void *callback_data,
@@ -94,7 +105,16 @@ typedef struct stream_proxy_context {
   void *dart_data;
   int32_t finish_reason;
   atomic_int allocation_failure;
+  LiteRtLmNativeUsage usage;
+  // Published after usage so a read racing the first final callback sees
+  // either no usage or all of it.
+  atomic_int usage_ready;
 } stream_proxy_context_t;
+
+static LiteRtLmNativeUsage stream_proxy_unavailable_usage(void) {
+  LiteRtLmNativeUsage usage = {sizeof(LiteRtLmNativeUsage), 0, -1, -1, -1};
+  return usage;
+}
 
 static char *stream_proxy_copy_string(const char *value) {
   if (value == NULL) {
@@ -145,6 +165,12 @@ static void stream_proxy_forward(
                 reason <= STREAM_PROXY_FINISH_REASON_ERROR
             ? reason
             : STREAM_PROXY_FINISH_REASON_UNKNOWN;
+  }
+#endif
+#if defined(LITERT_LM_USAGE_API)
+  if (is_final) {
+    context->usage = litert_lm_native_stream_chunk_usage(stream_chunk);
+    atomic_store_explicit(&context->usage_ready, 1, memory_order_release);
   }
 #endif
 
@@ -213,6 +239,7 @@ LITERT_LM_BRIDGE_EXPORT void *stream_proxy_create(
   }
 
   atomic_init(&context->allocation_failure, 0);
+  atomic_init(&context->usage_ready, 0);
   context->dart_callback = dart_callback;
   context->dart_data = dart_data;
   *out_proxy_callback = stream_proxy_forward;
@@ -263,6 +290,59 @@ LITERT_LM_BRIDGE_EXPORT int32_t litert_lm_native_supports_text_lora(void) {
 #else
   return 0;
 #endif
+}
+
+LITERT_LM_BRIDGE_EXPORT int32_t litert_lm_native_usage_abi_version(void) {
+#if defined(LITERT_LM_USAGE_API)
+  return 1;
+#else
+  return 0;
+#endif
+}
+
+LITERT_LM_BRIDGE_EXPORT uint32_t litert_lm_native_usage_struct_size(void) {
+  return sizeof(LiteRtLmNativeUsage);
+}
+
+static int32_t stream_proxy_write_usage(
+    LiteRtLmNativeUsage *out_usage, LiteRtLmNativeUsage usage) {
+  if (out_usage == NULL || out_usage->struct_size != sizeof(LiteRtLmNativeUsage)) {
+    return 0;
+  }
+  if ((usage.flags & LITERT_LM_NATIVE_USAGE_FLAG_AVAILABLE) == 0 ||
+      usage.struct_size != sizeof(LiteRtLmNativeUsage)) {
+    usage = stream_proxy_unavailable_usage();
+  }
+  *out_usage = usage;
+  return usage.flags & LITERT_LM_NATIVE_USAGE_FLAG_AVAILABLE ? 1 : 0;
+}
+
+LITERT_LM_BRIDGE_EXPORT int32_t stream_proxy_get_usage(
+    const void *callback_data, LiteRtLmNativeUsage *out_usage) {
+#if defined(LITERT_LM_USAGE_API)
+  const stream_proxy_context_t *context = callback_data;
+  if (context != NULL &&
+      atomic_load_explicit(&context->usage_ready, memory_order_acquire)) {
+    return stream_proxy_write_usage(out_usage, context->usage);
+  }
+#else
+  (void)callback_data;
+#endif
+  return stream_proxy_write_usage(out_usage, stream_proxy_unavailable_usage());
+}
+
+LITERT_LM_BRIDGE_EXPORT int32_t litert_lm_native_conversation_get_last_usage(
+    const struct LiteRtLmConversation *conversation,
+    LiteRtLmNativeUsage *out_usage) {
+#if defined(LITERT_LM_USAGE_API)
+  if (conversation != NULL) {
+    return stream_proxy_write_usage(
+        out_usage, litert_lm_native_conversation_usage(conversation));
+  }
+#else
+  (void)conversation;
+#endif
+  return stream_proxy_write_usage(out_usage, stream_proxy_unavailable_usage());
 }
 
 LITERT_LM_BRIDGE_EXPORT void stream_proxy_delete(void *callback_data) {

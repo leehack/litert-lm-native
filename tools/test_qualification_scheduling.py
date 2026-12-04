@@ -95,6 +95,22 @@ class QualificationSchedulingTest(unittest.TestCase):
         self.assertIn("needs.package.result == 'success'", job('publish', release))
         self.assertIn("needs.reuse-candidate.result == 'success'", job('publish', release))
 
+    def test_usage_smoke_is_required_for_qualification(self) -> None:
+        release = WORKFLOW_PATH.with_name('native_release.yml').read_text()
+        for workflow, job_name, step_name in (
+            (WORKFLOW, 'qwen-inference', 'Verify exact per-turn token usage'),
+            (release, 'build-upstream-runtime', 'Verify text LoRA capability and session refusal'),
+        ):
+            with self.subTest(job=job_name):
+                step = job(job_name, workflow).split(
+                    f'      - name: {step_name}\n', 1)[1].split('      - ', 1)[0]
+                self.assertIn('tools/litert_lm_usage_smoke.py', step)
+                self.assertIn('--model qwen-smoke-assets/Qwen3-0.6B.litertlm', step)
+                self.assertNotIn('continue-on-error:', step)
+        build = job('build')
+        self.assertEqual(build.count('tools/litert_lm_usage_smoke.py'), 2)
+        self.assertEqual(build.count('--abi-only'), 4)
+
     def test_candidate_check_reports_every_unsuccessful_prerequisite(self) -> None:
         verify = job('verify')
         metadata, steps = verify.split('    steps:\n', 1)

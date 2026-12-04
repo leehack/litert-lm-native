@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Report exact per-turn prompt and completion token counts, with an availability flag, through a versioned usage export (#91).
 - Move native build qualification to LiteRT-LM v0.20.1 and LiteRT 2.4.1 while keeping the pinned Android Dawn rollback.
 - Use LiteRT 2.4.1's spatial tensor staging after the macOS Metal sampler-lookahead controls passed.
 - Restore ML Drift's explicit unsigned Vulkan version sentinels for Windows MSVC builds.

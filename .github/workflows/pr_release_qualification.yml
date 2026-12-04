@@ -236,6 +236,10 @@ jobs:
             --library "$library" \
             --abi-only \
             --upstream-tag "$QUALIFICATION_UPSTREAM_TAG"
+          python3 tools/litert_lm_usage_smoke.py \
+            --library "$library" \
+            --abi-only \
+            --upstream-tag "$QUALIFICATION_UPSTREAM_TAG"
           python3 tools/litert_lm_asr_smoke.py \
             --library "$library" \
             --model asr-smoke-assets/moonshine_tiny_5s_i8.tflite \
@@ -296,6 +300,11 @@ jobs:
         run: |
           $env:PATH = "$pwd\bin\windows\x64;$env:PATH"
           python tools/litert_lm_finish_reason_smoke.py `
+            --library bin/windows/x64/LiteRtLm.dll `
+            --abi-only `
+            --upstream-tag "$env:QUALIFICATION_UPSTREAM_TAG"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/litert_lm_usage_smoke.py `
             --library bin/windows/x64/LiteRtLm.dll `
             --abi-only `
             --upstream-tag "$env:QUALIFICATION_UPSTREAM_TAG"
@@ -517,6 +526,17 @@ jobs:
             macos) library=libLiteRtLm.dylib ;;
           esac
           python3 tools/litert_lm_text_lora_smoke.py \
+            --library "bin/${{ matrix.platform }}/${{ matrix.arch }}/$library" \
+            --model qwen-smoke-assets/Qwen3-0.6B.litertlm
+      - name: Verify exact per-turn token usage
+        shell: bash
+        run: |
+          case "${{ matrix.platform }}" in
+            linux) library=libLiteRtLm.so ;;
+            windows) library=LiteRtLm.dll ;;
+            macos) library=libLiteRtLm.dylib ;;
+          esac
+          python3 tools/litert_lm_usage_smoke.py \
             --library "bin/${{ matrix.platform }}/${{ matrix.arch }}/$library" \
             --model qwen-smoke-assets/Qwen3-0.6B.litertlm
       - name: Require the CPU backend to honour num_threads

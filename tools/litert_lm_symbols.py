@@ -66,6 +66,10 @@ BRIDGE_SYMBOLS = [
     b"litert_lm_native_in_process_litert_abi_version",
     b"litert_lm_native_text_lora_abi_version",
     b"litert_lm_native_supports_text_lora",
+    b"litert_lm_native_usage_abi_version",
+    b"litert_lm_native_usage_struct_size",
+    b"stream_proxy_get_usage",
+    b"litert_lm_native_conversation_get_last_usage",
 ]
 
 V0_16_ASR_BRIDGE_SYMBOLS = [

@@ -22,6 +22,8 @@ class V020DecisionsTest(unittest.TestCase):
         names_and_appliers = (
             (build, "c/c_api_internal.h", build.patch_stream_finish_reason,
              {"FINISH_REASON_SOURCES": {"c/c_api_internal.h": hashes}}),
+            (build, "runtime/core/tasks.cc", build.patch_stream_usage,
+             {"USAGE_SOURCES": {"runtime/core/tasks.cc": hashes}}),
             (android_gpu_safety_patch, "c/engine.cc", android_gpu_safety_patch.apply,
              {"SOURCES": {"c/engine.cc": hashes}}),
         )
@@ -40,7 +42,10 @@ class V020DecisionsTest(unittest.TestCase):
                         f"--- a/{name}\n+++ b/{name}\n"
                         "@@ -1,2 +1,2 @@\n context\n-upstream\n+patched\n"
                     ).encode())
-                    patch_attr = "FINISH_REASON_PATCH_PATH" if module is build else "PATCH_PATH"
+                    patch_attr = (
+                        "PATCH_PATH" if module is not build
+                        else "USAGE_PATCH_PATH" if apply is build.patch_stream_usage
+                        else "FINISH_REASON_PATCH_PATH")
                     with patch.multiple(module, **{patch_attr: str(patch_file)}, **identities):
                         apply(source_root, "v0.20.1")
                     self.assertEqual(source.read_bytes(), after)
@@ -58,6 +63,7 @@ class V020DecisionsTest(unittest.TestCase):
             "xnnpack-pf32-sme2", "xnnpack-pqs8-qc4w-sme2",
             "huggingface-token-bytes",
             "android-automatic-gpu", "litert-xnnpack-fresh-cache", "npu-placement-observation",
+            "stream-usage",
         })
         self.assertEqual(len({(r["id"], r["source"]) for r in records}), len(records))
         by_id = {r["id"]: r for r in records}
@@ -70,6 +76,7 @@ class V020DecisionsTest(unittest.TestCase):
         self.assertEqual(
             by_id["asr-untimed-overlap"]["path"], "native/bridge/asr_untimed_overlap_v019.patch",
         )
+        self.assertEqual(by_id["stream-usage"]["path"], "native/bridge/stream_usage_v0201.patch")
         self.assertEqual(XNNPACK_COMMIT, "d89ef6669a14db203b3b7935b1b3862cb63fb6df")
         self.assertEqual(prebuilt_overrides("v0.19.1"), ())
         with self.assertRaisesRegex(RuntimeError, "no explicit decision"):

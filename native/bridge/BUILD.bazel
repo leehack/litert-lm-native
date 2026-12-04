@@ -36,6 +36,11 @@ cc_library(
 )
 
 cc_library(
+    name = "usage_observation",
+    hdrs = ["usage_observation.h", "usage_values.h"],
+)
+
+cc_library(
     name = "npu_placement",
     srcs = ["npu_placement.cc"],
     hdrs = ["npu_placement.h"],
@@ -72,6 +77,11 @@ config_setting(
 config_setting(
     name = "finish_reason_api",
     define_values = {"litert_lm_finish_reason_api": "true"},
+)
+
+config_setting(
+    name = "usage_api",
+    define_values = {"litert_lm_usage_api": "true"},
 )
 
 config_setting(
@@ -121,13 +131,16 @@ CAPABILITIES_DEPS = select({
 cc_library(
     name = "litert_lm_bridge",
     srcs = ["litert_lm_bridge.c"],
-    hdrs = ["litert_lm_bridge.h"],
+    hdrs = ["litert_lm_bridge.h", "usage_values.h"],
     alwayslink = True,
     defines = select({
         ":stream_chunk_api": ["LITERT_LM_STREAM_CHUNK_API=1"],
         "//conditions:default": [],
     }) + select({
         ":finish_reason_api": ["LITERT_LM_FINISH_REASON_API=1"],
+        "//conditions:default": [],
+    }) + select({
+        ":usage_api": ["LITERT_LM_USAGE_API=1"],
         "//conditions:default": [],
     }) + select({
         ":c_api_v1": ["LITERT_LM_C_API_V1=1"],

@@ -43,10 +43,15 @@ class PackageReleaseTest(unittest.TestCase):
                 PATCH_PATH as FINISH_REASON_PATCH_PATH,
                 SOURCES as FINISH_REASON_SOURCES,
             )
+            from stream_usage_patch import (
+                PATCH_PATH as USAGE_PATCH_PATH,
+                SOURCES as USAGE_SOURCES,
+            )
             records = manifest["upstream"]["sourcePatches"]
             self.assertEqual([record["id"] for record in records],
                              ["asr-untimed-overlap"] + ["npu-placement-observation"] * 14
                              + ["stream-finish-reason"] * len(FINISH_REASON_SOURCES)
+                             + ["stream-usage"] * len(USAGE_SOURCES)
                              + ["android-qwen3-gpu-safety"] * 2 + ["android-automatic-gpu"] * 2 + ["windows-engine-fd"]
                              + ["windows-ml-drift-vulkan-version"]
                              + ["xnnpack-pf32-sme2"] * 4 + ["xnnpack-pqs8-qc4w-sme2"]
@@ -62,6 +67,14 @@ class PackageReleaseTest(unittest.TestCase):
                 FINISH_REASON_SOURCES)
             self.assertEqual({record["sha256"] for record in finish_records},
                              {finish_reason_sha256})
+            usage_records = [r for r in records if r["id"] == "stream-usage"]
+            self.assertEqual(
+                {record["source"]: (record["preimageSha256Lf"], record["postimageSha256Lf"])
+                 for record in usage_records},
+                USAGE_SOURCES)
+            self.assertEqual({record["sha256"] for record in usage_records}, {hashlib.sha256(
+                (Path(__file__).resolve().parents[1] / USAGE_PATCH_PATH).read_bytes()
+            ).hexdigest()})
             expected = hashlib.sha256((Path(__file__).resolve().parents[1] / PATCH_PATH).read_bytes()).hexdigest()
             self.assertEqual(records[0]["sha256"], expected)
             self.assertEqual(records[0]["preimageSha256Lf"], PREIMAGE_SHA256)

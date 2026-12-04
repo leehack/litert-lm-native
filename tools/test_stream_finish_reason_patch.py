@@ -66,6 +66,7 @@ class StreamFinishReasonPatchTest(unittest.TestCase):
                      patch.object(build_upstream_runtime, "apply_android_gpu_safety"), \
                      patch.object(build_upstream_runtime, "patch_asr_untimed_overlap"), \
                      patch.object(build_upstream_runtime, "patch_stream_finish_reason") as apply, \
+                     patch.object(build_upstream_runtime, "patch_stream_usage"), \
                      patch.object(build_upstream_runtime, "bazel_command", return_value=["bazel"]), \
                      patch.object(build_upstream_runtime, "run", side_effect=RuntimeError("captured build")) as run:
                     with self.assertRaisesRegex(RuntimeError, "captured build"):

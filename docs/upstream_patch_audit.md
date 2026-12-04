@@ -79,6 +79,29 @@ streams and Web (`@litert-lm/core`) still report no cause. Retire the patch
 when a tagged upstream release exposes an equivalent terminal cause.
 `tools/litert_lm_finish_reason_smoke.py` is the opt-in real-model check.
 
+## #91 workaround tracking: per-turn token usage
+
+Upstream exposes no per-request token counts. `BenchmarkInfo` decode counts are
+executor steps, which include the end-of-generation tokens the stop filter
+suppresses, and need benchmark mode; `litert_lm_conversation_get_token_count`
+is the whole KV cache, which a channel-filtering refill changes after the turn.
+`native/bridge/stream_usage_v0201.patch` counts the tokens each conversation
+turn prefills and samples, subtracts the matched stop sequence, and carries the
+result to the final conversation stream chunk and the conversation. Tasks belong
+to a turn only while the conversation schedules its own prefill and decode, so
+a background KV-cache refill never counts. On Android the NPU observation patch
+applies after it; their shared conversation and execution-manager sources chain
+pre/postimage digests. `litert_lm_native_usage_abi_version()` returns 1 only for
+runtimes built with the patch; see the [README](../README.md#bridge-token-usage).
+
+`tools/stream_usage_patch.py` pins the eleven patched v0.20.1 sources; any other
+source fails closed and newer tags need an explicit decision. The manifest
+records one `sourcePatches` entry per patched file. Cached prompt tokens stay
+unavailable, and Web (`@litert-lm/core`) still reports no exact counts. Retire
+the patch when a tagged upstream release reports equivalent per-turn counts.
+`tools/litert_lm_usage_smoke.py` is the real-model check; PR qualification runs
+it with Qwen3-0.6B on Linux x64, Windows x64 and macOS arm64.
+
 ## Stable v0.18.1 candidate
 
 The explicit v0.18.1 carry decisions, dependency/provider delta, full inventory,

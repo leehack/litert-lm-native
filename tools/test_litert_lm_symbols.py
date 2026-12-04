@@ -50,6 +50,8 @@ class LiteRtLmSymbolsTest(unittest.TestCase):
         self.assertIn("stream_proxy_get_finish_reason", exports)
         self.assertIn("litert_lm_native_text_lora_abi_version", exports)
         self.assertIn("litert_lm_native_supports_text_lora", exports)
+        self.assertIn("stream_proxy_get_usage", exports)
+        self.assertIn("litert_lm_native_conversation_get_last_usage", exports)
         self.assertEqual({symbol.decode() for symbol in BRIDGE_SYMBOLS}, exports)
         for tag in ("v0.15.0", "v0.17.1", "v0.18.0"):
             self.assertTrue(set(BRIDGE_SYMBOLS).issubset(required_bridge_symbols(tag)))

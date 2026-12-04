@@ -9,12 +9,12 @@ LM_PATCH = "native/bridge/npu_placement_lm_v020.patch"
 LITERT_PATCH = "native/bridge/npu_placement_litert_v020.patch"
 LM_SOURCES = {
     "runtime/conversation/BUILD": (
-        "8d16307ef657a19e7ea8b5296d9968ca7bcdea4a148f98930ebdae7f583e456d",
-        "4190610313f0317a8e634d29ba06b43f1c637ff0229237e84aafab177d9de14f",
+        "ca6f5ac98e8221b4c807daabbbdea04979bf9ed0ce2a03c34d8a97b79d2d6a4c",
+        "046729491a7cab55e260890b2e6ab419a36b1319fff2088a0e8c53734d284df4",
     ),
     "runtime/conversation/conversation.cc": (
-        "fe59428d7105b5734bf432ed8694924f8cb936a338ce935058e64bcc878a53b9",
-        "2d904d30765681001be253b86055021b152ae466af5f90e5b5f94481c75f7ca6",
+        "ffe1180fbc4147b84708695e8cbd39ff63c69edd76531449b448a08a217e99d5",
+        "86d9402f88f2a12f85cd74582154653b3c30a8af142bc5b2e352a484af169483",
     ),
     "runtime/executor/BUILD": (
         "ce83f62f3b8c1547bb1959121ede7995e1898ff5d288d7ecaf120dffa139f296",
@@ -29,16 +29,16 @@ LM_SOURCES = {
         "76a1c5da1d3a64828d55ccc24e6243980e3414b3c515cedbe0f64f9413a78eb5",
     ),
     "runtime/framework/resource_management/BUILD": (
-        "cab3d9f02f01f98482b5eadd7d18437967f6c725128c71f5899ed61fc92260ed",
-        "952509470a0d0e4a5dd7111dabbbe05ed5b565d831398a9cf47eb7f452e0cf03",
+        "deb0674596fa62c008f48b66c3f13ae24f7e51a01d42d90d7f3c6024c4604d08",
+        "ebb8b8c230c5db5e6941f4d7bbaaa0e5a2534062df20046081cbfde531c7e8ab",
     ),
     "runtime/framework/resource_management/serial_execution_manager.cc": (
-        "38c7f03e7542b8a9e416a6d5f8ed956ef23801e68251b60ef041d5153cabfede",
-        "121748753597f3b672ce67b25fc7ae089dd8dfa9431adeb3a3d2fc1fc66830f9",
+        "cbc61a47697eee6618f5961c898c68fa4100f678ae39a583353642dc36e8bd4a",
+        "8f4f07421b8d37f91f41a5a1d5af233656d7d711571447bb9d892464663d4495",
     ),
     "runtime/framework/resource_management/threaded_execution_manager.cc": (
-        "01417ccec31d4fbd367d8c35ad4e8bfe17b595ec93889aa8ab659a9d9b0670ed",
-        "9bdf17f9af0c200740a27db3093a139abe8ad880221c694c09948d4a11465a9d",
+        "38379da1009cdee5d69efbd7ed30df0a7e531cb7ac988f069841e965b70c5e60",
+        "f43765ff6b15814ff158e8e50c3f15d1aab4ce0167fe87b5b4207b6d147da46b",
     ),
 }
 LITERT_SOURCES = {
