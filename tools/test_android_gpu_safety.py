@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class AndroidGpuSafetyTest(unittest.TestCase):
     def test_version_decision_and_manifest(self):
-        records = manifest("v0.20.0")
+        records = manifest("v0.20.1")
         self.assertEqual({r["source"] for r in records}, set(SOURCES))
         self.assertEqual(manifest("v0.18.1"), [])
 
@@ -25,7 +25,7 @@ class AndroidGpuSafetyTest(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("changed upstream\n")
             with self.assertRaisesRegex(RuntimeError, "requalify"):
-                apply(root, "v0.20.0")
+                apply(root, "v0.20.1")
 
     def test_policy_and_identity_compile_against_crypto(self):
         compiler = shutil.which("clang++") or shutil.which("c++")
@@ -52,7 +52,7 @@ class AndroidGpuSafetyTest(unittest.TestCase):
                          "set exact upstream source root to audit patch application")
     def test_exact_source_patch_and_idempotence(self):
         source = Path(os.environ["LITERT_GPU_SAFETY_SOURCE"])
-        tag = os.environ.get("LITERT_GPU_SAFETY_TAG", "v0.20.0")
+        tag = os.environ.get("LITERT_GPU_SAFETY_TAG", "v0.20.1")
         sources = SOURCES
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -77,7 +77,7 @@ class AndroidGpuSafetyTest(unittest.TestCase):
                     refusal = (
                         "LITERT_LM_C_RETURN_IF_ERROR(\n"
                         "      litert_lm_native::PrepareAndroidGpuSafety(guarded_settings));"
-                        if tag == "v0.20.0"
+                        if tag == "v0.20.1"
                         else "if (!safety.ok()) return litert::lm::c::ToCStatus(safety);"
                     )
                     self.assertIn(refusal, selected)

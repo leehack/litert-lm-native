@@ -56,7 +56,7 @@ class StreamFinishReasonPatchTest(unittest.TestCase):
         self.assertIn('name = "finish_reason_api"', BRIDGE_BUILD)
 
     def test_build_applies_patch_and_enables_finish_reason(self) -> None:
-        for tag, expected in (("v0.20.0", True),):
+        for tag, expected in (("v0.20.1", True),):
             with self.subTest(tag=tag), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 with patch.object(build_upstream_runtime, "materialize_git_lfs_libraries", return_value=0), \
@@ -79,9 +79,9 @@ class StreamFinishReasonPatchTest(unittest.TestCase):
             for name in SOURCES:
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text("// not the audited v0.20.0 source\n")
+                path.write_text("// not the audited v0.20.1 source\n")
             with self.assertRaisesRegex(RuntimeError, "requalify the stream finish-reason patch"):
-                build_upstream_runtime.patch_stream_finish_reason(root, "v0.20.0")
+                build_upstream_runtime.patch_stream_finish_reason(root, "v0.20.1")
             build_upstream_runtime.patch_stream_finish_reason(root, "v0.17.1")
 
     def _fake_sources(self, root: Path) -> dict[str, tuple[str, str]]:
@@ -105,7 +105,7 @@ class StreamFinishReasonPatchTest(unittest.TestCase):
 
         with patch.object(build_upstream_runtime, "FINISH_REASON_SOURCES", sources), \
              patch.object(build_upstream_runtime.subprocess, "run", side_effect=git_apply) as run:
-            build_upstream_runtime.patch_stream_finish_reason(root, "v0.20.0")
+            build_upstream_runtime.patch_stream_finish_reason(root, "v0.20.1")
         return run
 
     def test_patch_applies_to_preimage_and_checks_postimage(self) -> None:

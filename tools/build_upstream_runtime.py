@@ -37,11 +37,13 @@ from litert_lm_symbols import (
     required_bridge_symbols,
     required_c_api_symbols,
 )
-from litert_stage_spatial_tensors_patch import (
-    LITERT_REF as STAGING_LITERT_REF,
-    LITERT_ARCHIVE_SHA256 as STAGING_LITERT_SHA256,
-    PATCH_PATH as STAGING_PATCH_PATH,
-    SOURCES as STAGING_SOURCES,
+from litert_source_pins import (
+    LITERT_ARCHIVE_SHA256,
+    LITERT_REF,
+    LITERT_UPSTREAM_POSTIMAGES,
+    NORMALIZED_LITERT_PATCH_SHA256,
+    UPSTREAM_LITERT_PATCH,
+    UPSTREAM_LITERT_PATCH_SHA256,
 )
 from litert_xnnpack_fresh_cache_patch import (
     PATCH_PATH as FRESH_CACHE_PATCH_PATH,
@@ -70,9 +72,14 @@ from stream_finish_reason_patch import (
 )
 from windows_dxc import stage_windows_dxc
 from windows_engine_fd_patch import apply as patch_windows_engine_fd
+from windows_ml_drift_patch import (
+    ML_DRIFT_ARCHIVE_SHA256,
+    ML_DRIFT_REF,
+    declare_windows_ml_drift_patch,
+    verify_postimage as verify_windows_ml_drift_postimage,
+)
 import windows_runtime
 from xnnpack_pf32_sme2_patch import (
-    TENSORFLOW_REF,
     XNNPACK_SHA256,
     XNNPACK_COMMIT,
     declare_patched_xnnpack,
@@ -234,10 +241,11 @@ def verify_xnnpack_postimages(source_root: Path) -> None:
 def verify_litert_carry_postimages(source_root: Path, *, npu: bool = False) -> None:
     """Fails unless Bazel used the audited LiteRT sources."""
     repository = (source_root / "bazel-out").resolve().parents[2] / "external" / "litert"
-    sources = STAGING_SOURCES | FRESH_CACHE_SOURCES
-    if npu:
-        sources.update(NPU_SOURCES)
-    for name, (_, postimage) in sources.items():
+    carried_sources = FRESH_CACHE_SOURCES | (NPU_SOURCES if npu else {})
+    postimages = LITERT_UPSTREAM_POSTIMAGES | {
+        name: postimage for name, (_, postimage) in carried_sources.items()
+    }
+    for name, postimage in postimages.items():
         source = repository / name
         if not source.is_file() or source_sha256(source.read_bytes()) != postimage:
             raise RuntimeError(f"LiteRT carry postimage mismatch for {name}; requalify")
@@ -297,18 +305,18 @@ def download_upstream(
     return source_root
 
 
-def verify_litert_archive_pin(workspace: str, ref: str, sha256: str, carry: str) -> None:
+def verify_litert_archive_pin(workspace: str) -> re.Match[str]:
     archive = list(re.finditer(
         r'^http_archive\(\n    name = "litert",\n(.*?)^\)$',
         workspace, re.MULTILINE | re.DOTALL,
     ))
     if len(archive) != 1:
-        raise RuntimeError(f"Expected one LiteRT archive in WORKSPACE for {carry}; requalify")
-    for name, expected in (("LITERT_REF", ref), ("LITERT_SHA256", sha256)):
+        raise RuntimeError("Expected one LiteRT archive in WORKSPACE; requalify")
+    for name, expected in (("LITERT_REF", LITERT_REF), ("LITERT_SHA256", LITERT_ARCHIVE_SHA256)):
         assignments = list(re.finditer(rf'^{name}[ \t]*=[ \t]*(.*)$', workspace, re.MULTILINE))
         if (len(assignments) != 1 or assignments[0].group(1) != f'"{expected}"'
                 or assignments[0].start() >= archive[0].start()):
-            raise RuntimeError(f"Unexpected {name} for {carry}; requalify")
+            raise RuntimeError(f"Unexpected {name} for LiteRT carries; requalify")
 
     # Bazel checks the downloaded bytes against this digest before applying patches.
     attributes = {
@@ -319,15 +327,55 @@ def verify_litert_archive_pin(workspace: str, ref: str, sha256: str, carry: str)
     for name, expected in attributes.items():
         values = re.findall(rf'^    {name}[ \t]*=[ \t]*(.*)$', archive[0].group(1), re.MULTILINE)
         if values != [expected]:
-            raise RuntimeError(f"Unexpected LiteRT archive {name} for {carry}; requalify")
+            raise RuntimeError(f"Unexpected LiteRT archive {name} for LiteRT carries; requalify")
+
+    return archive[0]
+
+
+def litert_patch_list(*, npu: bool = False) -> str:
+    upstream = f"@//{UPSTREAM_LITERT_PATCH.parent.as_posix()}:{UPSTREAM_LITERT_PATCH.name}"
+    patches = [upstream, f"@//bridge:{Path(FRESH_CACHE_PATCH_PATH).name}"]
+    if npu:
+        patches.append(f"@//bridge:{Path(NPU_PATCH).name}")
+    return "[" + ", ".join(f'"{label}"' for label in patches) + "],"
+
+
+def litert_archive_attributes(archive: re.Match[str], name: str) -> list[str]:
+    return re.findall(rf'^[ \t]+{name}[ \t]*=[ \t]*(.*)$', archive[1], re.MULTILINE)
+
+
+def normalize_upstream_litert_patch(source_root: Path) -> None:
+    patch = source_root / UPSTREAM_LITERT_PATCH
+    if not patch.is_file():
+        raise RuntimeError("Missing upstream LiteRT patch; requalify")
+    data = patch.read_bytes().replace(b"\r\n", b"\n")
+    digest = source_sha256(data)
+    if digest == NORMALIZED_LITERT_PATCH_SHA256:
+        return
+    if digest != UPSTREAM_LITERT_PATCH_SHA256:
+        raise RuntimeError("Unexpected upstream LiteRT patch; requalify")
+    # The upstream patch uses -p0. Prefix only its file headers for Bazel's -p1 list.
+    normalized = re.sub(
+        rb'^(--- |\+\+\+ )(ml_drift_delegate/[^\n]+)$',
+        lambda match: match[1] + (b"a/" if match[1] == b"--- " else b"b/") + match[2],
+        data, flags=re.MULTILINE,
+    )
+    if source_sha256(normalized) != NORMALIZED_LITERT_PATCH_SHA256:
+        raise RuntimeError("Unexpected normalized upstream LiteRT patch; requalify")
+    patch.write_bytes(normalized)
 
 
 def verify_carried_dependency_pins(source_root: Path, compatibility_tag: str) -> None:
     reject_ambiguous_workspace(source_root)
     workspace = (source_root / "WORKSPACE").read_text(encoding="utf-8")
-    verify_litert_archive_pin(
-        workspace, STAGING_LITERT_REF, STAGING_LITERT_SHA256, "LiteRT carries",
-    )
+    archive = verify_litert_archive_pin(workspace)
+    supported_lists = ([litert_patch_list()], [litert_patch_list(npu=True)])
+    if (litert_archive_attributes(archive, "patches") not in supported_lists
+            or litert_archive_attributes(archive, "patch_args") != ['["-p1"],']):
+        raise RuntimeError("Unexpected LiteRT patch list or strip level; requalify")
+    patch = source_root / UPSTREAM_LITERT_PATCH
+    if not patch.is_file() or source_sha256(patch.read_bytes()) != NORMALIZED_LITERT_PATCH_SHA256:
+        raise RuntimeError("Missing or changed normalized upstream LiteRT patch; requalify")
     verify_patched_xnnpack_archive(workspace, compatibility_tag)
 
 
@@ -355,31 +403,29 @@ def patch_upstream_workspace(
             raise RuntimeError(f"Expected zlib URL not found in {workspace}")
     else:
         text = text.replace(needle, replacement)
-    litert_patches = []
     if patch_litert_carries:
-        verify_litert_archive_pin(
-            text, STAGING_LITERT_REF, STAGING_LITERT_SHA256, "LiteRT carries",
-        )
-        litert_patches = [Path(path).name for path in (STAGING_PATCH_PATH, FRESH_CACHE_PATCH_PATH)]
-    litert_archive = 'http_archive(\n    name = "litert",\n'
-    litert_archive_with_patch = (
-        litert_archive
-        + '    patch_args = ["-p1"],\n'
-        + "    patches = ["
-        + ", ".join(f'"@//bridge:{name}"' for name in litert_patches)
-        + "],\n"
-    )
-    if patch_npu:
-        base = litert_archive_with_patch
-        litert_archive_with_patch = base.removesuffix("],\n") + f', "@//bridge:{Path(NPU_PATCH).name}"],\n'
-        if base in text:
-            text = text.replace(base, litert_archive_with_patch, 1)
-    if litert_patches and litert_archive_with_patch not in text:
-        if litert_archive not in text:
-            raise RuntimeError(f"Expected LiteRT archive not found in {workspace}")
-        if litert_archive + "    patch_args" in text:
-            raise RuntimeError(f"Unexpected LiteRT patches in {workspace}")
-        text = text.replace(litert_archive, litert_archive_with_patch, 1)
+        archive = verify_litert_archive_pin(text)
+        upstream = '["@//third_party/litert:litert.patch"],'
+        strip_level = '["-p1"],'
+        base = litert_patch_list()
+        selected = litert_patch_list(npu=patch_npu)
+        patches = litert_archive_attributes(archive, "patches")
+        patch_args = litert_archive_attributes(archive, "patch_args")
+        updated = archive[1]
+        if patches == [upstream] and not patch_args:
+            updated, count = re.subn(
+                rf'^[ \t]+patches[ \t]*=[ \t]*{re.escape(upstream)}$',
+                f"    patch_args = {strip_level}\n    patches = {selected}", updated,
+                flags=re.MULTILINE,
+            )
+            if count != 1:
+                raise RuntimeError("Unexpected upstream LiteRT patch declaration; requalify")
+        elif patch_args == [strip_level] and patches == [base] and patch_npu:
+            updated = updated.replace(base, selected)
+        elif patch_args != [strip_level] or patches != [selected]:
+            raise RuntimeError("Unexpected LiteRT patch list or strip level; requalify")
+        text = text[:archive.start(1)] + updated + text[archive.end(1):]
+        normalize_upstream_litert_patch(source_root)
     if patch_xnnpack_pf32_sme2:
         text = declare_patched_xnnpack(text)
     workspace.write_text(text, encoding="utf-8")
@@ -387,38 +433,6 @@ def patch_upstream_workspace(
         "Patched upstream WORKSPACE dependencies",
         flush=True,
     )
-
-
-def patch_windows_rules_android(source_root: Path) -> None:
-    workspace = source_root / "WORKSPACE"
-    text = workspace.read_text(encoding="utf-8")
-    refs = re.findall(r'^TENSORFLOW_REF[ \t]*=[ \t]*"([0-9a-f]{40})"$', text, re.MULTILINE)
-    if refs != [TENSORFLOW_REF]:
-        raise RuntimeError("TensorFlow pin changed; requalify the Windows rules_android patch")
-
-    # TensorFlow skips repos declared before tf_workspace2(). Use its archive
-    # and all four source edits without its Bash/sed repository commands.
-    url = "https://github.com/bazelbuild/rules_android/releases/download/v0.6.0/rules_android-v0.6.0.tar.gz"
-    archive = f'''http_archive(
-    name = "build_bazel_rules_android",
-    patch_args = ["-p1"],
-    patches = ["@//bridge:rules_android_tensorflow_v020.patch"],
-    sha256 = "af84b69ab3d16dd1a41056286e6511f147a94ccea995603e13e934c915c1631c",
-    strip_prefix = "rules_android-0.6.0",
-    urls = [
-        "https://storage.googleapis.com/mirror.tensorflow.org/{url[8:]}",
-        "{url}",
-    ],
-)
-
-'''
-    hook = '\nload("@org_tensorflow//tensorflow:workspace2.bzl", "tf_workspace2")\n'
-    declarations = re.findall(r'^\s*name\s*=\s*"build_bazel_rules_android"\s*,', text, re.MULTILINE)
-    if text.count("\n" + archive + hook) == 1 and len(declarations) == 1:
-        return
-    if declarations or text.count(hook) != 1:
-        raise RuntimeError("Unexpected Windows rules_android declaration point in WORKSPACE; requalify")
-    workspace.write_text(text.replace(hook, "\n" + archive + hook, 1), encoding="utf-8")
 
 
 def bazel_command() -> list[str]:
@@ -485,8 +499,6 @@ def build_runtime(
 ) -> Path:
     require_source_build(upstream_tag)
     verify_carried_dependency_pins(source_root, upstream_tag)
-    if platform == "windows":
-        patch_windows_rules_android(source_root)
     if platform == "android":
         patch_android_automatic_gpu(source_root, upstream_tag)
     patch_asr_untimed_overlap(source_root, upstream_tag)
@@ -496,6 +508,11 @@ def build_runtime(
         patch_upstream_workspace(source_root, patch_litert_carries=True, patch_npu=True)
     patch_huggingface_token_bytes(source_root, upstream_tag)
     if platform == "windows":
+        workspace = source_root / "WORKSPACE"
+        text = workspace.read_text(encoding="utf-8")
+        patched = declare_windows_ml_drift_patch(text)
+        if patched != text:
+            workspace.write_text(patched, encoding="utf-8")
         patch_windows_engine_fd(source_root, upstream_tag)
     else:
         apply_android_gpu_safety(source_root, upstream_tag)
@@ -553,9 +570,11 @@ def build_runtime(
     if jobs:
         options.append(f"--jobs={jobs}")
     pins = {
-        "litert": (STAGING_LITERT_SHA256, f"LiteRT-{STAGING_LITERT_REF}"),
+        "litert": (LITERT_ARCHIVE_SHA256, f"LiteRT-{LITERT_REF}"),
         "XNNPACK": (XNNPACK_SHA256, f"XNNPACK-{XNNPACK_COMMIT}"),
     }
+    if platform == "windows":
+        pins["ml_drift"] = (ML_DRIFT_ARCHIVE_SHA256, f"ml-drift-{ML_DRIFT_REF}")
     workspace_rc = source_root / ".bazelrc"
     rc_text = workspace_rc.read_text(encoding="utf-8") if workspace_rc.is_file() else ""
     with tempfile.TemporaryDirectory(prefix="litert-bazel-") as temp:
@@ -575,6 +594,9 @@ def build_runtime(
         run([*startup, "build", *options, bazel_target], source_root)
     verify_xnnpack_postimages(source_root)
     verify_litert_carry_postimages(source_root, npu=platform == "android")
+    if platform == "windows":
+        ml_drift = (source_root / "bazel-out").resolve().parents[2] / "external" / "ml_drift"
+        verify_windows_ml_drift_postimage(ml_drift)
 
     if "output" in target:
         output = source_root / target["output"]
@@ -904,7 +926,7 @@ def validate_runtime(output: Path, platform: str, upstream_tag: str) -> None:
 
 def require_source_build(compatibility_tag: str) -> None:
     if not active_source_carries(compatibility_tag):
-        raise RuntimeError("Use the historical native release ref to build LiteRT-LM before v0.20.0")
+        raise RuntimeError("Use the historical native release ref to build LiteRT-LM before v0.20.1")
 
 
 def main() -> int:

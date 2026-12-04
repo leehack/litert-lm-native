@@ -54,6 +54,26 @@ class NpuPlacementTest(unittest.TestCase):
             """,
         )
 
+    def test_lm_patch_observes_primary_text_compilation(self):
+        patch = (ROOT / LM_PATCH).read_text(encoding="utf-8")
+        self.assert_postimage_contains(
+            patch, "runtime/executor/llm_litert_npu_compiled_model_executor.cc", """
+                LITERT_ASSIGN_OR_RETURN(CompiledModel text_decoder_compiled_model,
+                    litert_lm_native::npu::CompilePrimary([&] {
+                      return CompiledModel::Create(
+                          env, text_decoder_model->Get(), options);
+                    }));
+            """,
+        )
+        self.assert_postimage_contains(
+            patch, "runtime/executor/llm_litert_compiled_model_executor.cc", """
+                auto compiled_model, litert_lm_native::npu::CompilePrimary([&] {
+                  return CompiledModel::Create(lrt_env, litert_model->Get(),
+                                               compilation_options);
+                }));
+            """,
+        )
+
     def test_lm_patch_scopes_execution_to_the_turn_in_each_manager(self):
         patch = (ROOT / LM_PATCH).read_text(encoding="utf-8")
         for manager in ("serial", "threaded"):

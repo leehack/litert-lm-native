@@ -115,9 +115,9 @@ class XnnpackPf32Sme2PatchTest(unittest.TestCase):
                     build.verify_xnnpack_postimages(source_root)
 
     def test_manifest_records_each_xnnpack_source_before_the_qc4w_opt_out(self) -> None:
-        records = [r for r in source_patch_manifest("v0.20.0")
+        records = [r for r in source_patch_manifest("v0.20.1")
                    if r["id"] == "xnnpack-pf32-sme2"]
-        self.assertEqual(records[-len(SOURCES):], xnnpack_pf32_patch_manifest("v0.20.0"))
+        self.assertEqual(records[-len(SOURCES):], xnnpack_pf32_patch_manifest("v0.20.1"))
         patch_sha256 = hashlib.sha256((REPO / PATCH_PATH).read_bytes()).hexdigest()
         for record, (source, hashes) in zip(records[-len(SOURCES):], SOURCES.items()):
             self.assertEqual(record["id"], "xnnpack-pf32-sme2")

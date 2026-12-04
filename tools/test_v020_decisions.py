@@ -28,7 +28,7 @@ class V020DecisionsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             owner = Path(temp)
             subprocess.run(["git", "init", "--quiet", str(owner)], check=True)
-            source_root = owner / ".tmp" / "litert-build" / "LiteRT-LM-v0.20.0"
+            source_root = owner / ".tmp" / "litert-build" / "LiteRT-LM-v0.20.1"
             patch_file = owner / "carry.patch"
             for module, name, apply, identities in names_and_appliers:
                 with self.subTest(source=name):
@@ -42,35 +42,38 @@ class V020DecisionsTest(unittest.TestCase):
                     ).encode())
                     patch_attr = "FINISH_REASON_PATCH_PATH" if module is build else "PATCH_PATH"
                     with patch.multiple(module, **{patch_attr: str(patch_file)}, **identities):
-                        apply(source_root, "v0.20.0")
+                        apply(source_root, "v0.20.1")
                     self.assertEqual(source.read_bytes(), after)
                     self.assertFalse((owner / name).exists())
 
     def test_manifest_keeps_audited_carries_with_new_source_identities(self) -> None:
         previous = source_patch_manifest("v0.19.1")
-        records = source_patch_manifest("v0.20.0")
+        records = source_patch_manifest("v0.20.1")
         self.assertEqual(previous, [])
+        recorded = source_patch_manifest("v0.20.0")
+        self.assertEqual(sum(item["id"] == "litert-stage-spatial-tensors" for item in recorded), 4)
         self.assertEqual({r["id"] for r in records}, {
             "asr-untimed-overlap", "stream-finish-reason", "android-qwen3-gpu-safety",
-            "windows-engine-fd", "xnnpack-pf32-sme2", "xnnpack-pqs8-qc4w-sme2",
-            "huggingface-token-bytes", "litert-stage-spatial-tensors",
+            "windows-engine-fd", "windows-ml-drift-vulkan-version",
+            "xnnpack-pf32-sme2", "xnnpack-pqs8-qc4w-sme2",
+            "huggingface-token-bytes",
             "android-automatic-gpu", "litert-xnnpack-fresh-cache", "npu-placement-observation",
         })
         self.assertEqual(len({(r["id"], r["source"]) for r in records}), len(records))
         by_id = {r["id"]: r for r in records}
         for patch_id in (
             "android-qwen3-gpu-safety", "huggingface-token-bytes",
-            "stream-finish-reason", "litert-stage-spatial-tensors", "windows-engine-fd",
+            "stream-finish-reason", "windows-engine-fd",
             "android-automatic-gpu", "litert-xnnpack-fresh-cache", "npu-placement-observation",
         ):
             self.assertTrue(by_id[patch_id]["path"].endswith("_v020.patch"))
         self.assertEqual(
             by_id["asr-untimed-overlap"]["path"], "native/bridge/asr_untimed_overlap_v019.patch",
         )
-        self.assertEqual(XNNPACK_COMMIT, "08cc38b61f7589f84e91c6e343e0f130ae3279ca")
+        self.assertEqual(XNNPACK_COMMIT, "d89ef6669a14db203b3b7935b1b3862cb63fb6df")
         self.assertEqual(prebuilt_overrides("v0.19.1"), ())
         with self.assertRaisesRegex(RuntimeError, "no explicit decision"):
-            source_patch_manifest("v0.20.1")
+            source_patch_manifest("v0.20.2")
 
     def test_windows_engine_fd_applies_the_android_guard_and_checks_it_on_retry(self) -> None:
         upstream, guarded, final = b"upstream\n", b"guarded\n", b"portable\n"
@@ -94,10 +97,10 @@ class V020DecisionsTest(unittest.TestCase):
             with (patch.multiple(android_gpu_safety_patch, SOURCES=safety, PATCH_PATH=str(safety_patch)),
                   patch.multiple(windows_fd, SOURCES=safety, PATCH_PATH=str(fd_patch),
                                  PREIMAGE_SHA256=source_sha256(guarded), POSTIMAGE_SHA256=source_sha256(final))):
-                windows_fd.apply(root, "v0.20.0")
+                windows_fd.apply(root, "v0.20.1")
                 self.assertEqual((root / engine).read_bytes(), final)
                 self.assertEqual((root / build_file).read_bytes(), guarded)
-                windows_fd.apply(root, "v0.20.0")
+                windows_fd.apply(root, "v0.20.1")
                 (root / build_file).write_bytes(upstream)
                 with self.assertRaisesRegex(RuntimeError, "C API BUILD source changed"):
-                    windows_fd.apply(root, "v0.20.0")
+                    windows_fd.apply(root, "v0.20.1")

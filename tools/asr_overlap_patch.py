@@ -1,16 +1,17 @@
 """Identity of the carried untimed merger patch and release patch inventory."""
 import hashlib
+import json
 from pathlib import Path
 
 from android_automatic_gpu_patch import manifest as android_automatic_gpu_manifest
 from android_gpu_safety_patch import manifest as android_gpu_safety_manifest
 from huggingface_token_bytes_patch import token_bytes_patch_manifest
-from litert_stage_spatial_tensors_patch import stage_spatial_tensors_patch_manifest
 from litert_xnnpack_fresh_cache_patch import fresh_cache_patch_manifest
 from npu_placement_patch import manifest as npu_placement_manifest
 from source_patch_utils import active_source_carries
 from stream_finish_reason_patch import finish_reason_patch_manifest
 from windows_engine_fd_patch import manifest as windows_engine_fd_manifest
+from windows_ml_drift_patch import manifest as windows_ml_drift_manifest
 from xnnpack_pf32_sme2_patch import xnnpack_pf32_patch_manifest
 from xnnpack_pqs8_qc4w_sme2_patch import xnnpack_qc4w_patch_manifest
 
@@ -26,6 +27,9 @@ def source_sha256(data: bytes) -> str:
 
 
 def source_patch_manifest(compatibility_tag: str) -> list[dict]:
+    if compatibility_tag == "v0.20.0":
+        recorded = Path(__file__).resolve().parent / "fixtures/source_patches_v0200.json"
+        return json.loads(recorded.read_text(encoding="utf-8"))
     if not active_source_carries(compatibility_tag):
         return []
     overlap = [{
@@ -43,8 +47,8 @@ def source_patch_manifest(compatibility_tag: str) -> list[dict]:
         *android_gpu_safety_manifest(compatibility_tag),
         *android_automatic_gpu_manifest(compatibility_tag),
         *windows_engine_fd_manifest(compatibility_tag),
+        *windows_ml_drift_manifest(compatibility_tag),
         *xnnpack_pf32_patch_manifest(compatibility_tag),
         *xnnpack_qc4w_patch_manifest(compatibility_tag),
         *token_bytes_patch_manifest(compatibility_tag),
-        *fresh_cache_patch_manifest(compatibility_tag),
-        *stage_spatial_tensors_patch_manifest(compatibility_tag)]
+        *fresh_cache_patch_manifest(compatibility_tag)]

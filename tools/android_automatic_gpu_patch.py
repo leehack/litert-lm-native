@@ -9,8 +9,8 @@ from source_patch_utils import active_source_carries, apply_source_patch
 PATCH_PATH = "native/bridge/android_automatic_gpu_v020.patch"
 SOURCES = {
     "runtime/executor/BUILD": (
-        "62480789d83f9d1e963dfb07653e4fb8881bb44141f31453d11ad602be0272c7",
-        "062badcf243706b668fa32f6043ad374ec89fa550fc2f3fa331308666d01a0c5",
+        "5b1d9480acb395bb399f983913b81308a2b0a2b336e77ba3e858b869df9d95a9",
+        "ce83f62f3b8c1547bb1959121ede7995e1898ff5d288d7ecaf120dffa139f296",
     ),
     "runtime/components/BUILD": (
         "a5979921e502c391286e434fa5d567754a9b612bc3257d38ea056b43c999a432",

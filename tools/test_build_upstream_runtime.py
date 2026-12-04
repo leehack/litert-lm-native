@@ -17,13 +17,14 @@ import build_upstream_runtime
 import package_upstream_prebuilts
 from bazel_repository_provenance import HTTP_ARCHIVE, UPSTREAM_REGISTRY
 from litert_lm_symbols import ANDROID_OPENCL_SAMPLER_SYMBOLS, ANDROID_WEBGPU_SAMPLER_SYMBOLS
-from litert_stage_spatial_tensors_patch import (
+from litert_source_pins import (
     LITERT_ARCHIVE_SHA256,
     LITERT_REF,
-    PATCH_PATH as STAGING_PATCH,
 )
-from litert_xnnpack_fresh_cache_patch import PATCH_PATH as FRESH_CACHE_PATCH
 from test_runtime_dependency_utils import write_elf_with_exports
+from test_windows_ml_drift_patch import WORKSPACE as ML_DRIFT_WORKSPACE
+from windows_ml_drift_patch import ARCHIVE_HEADER as ML_DRIFT_ARCHIVE_HEADER
+from windows_ml_drift_patch import PATCH_ATTRIBUTES as ML_DRIFT_PATCH_ATTRIBUTES
 from xnnpack_pf32_sme2_patch import (
     TENSORFLOW_ARCHIVE,
     TENSORFLOW_REF,
@@ -33,23 +34,47 @@ from xnnpack_pf32_sme2_patch import (
 )
 
 
-def litert_workspace(ref: str, digest: str) -> str:
+UPSTREAM_PATCH = (b"--- ml_drift_delegate/source.cc\n+++ ml_drift_delegate/source.cc\n"
+                  b"@@ -1 +1 @@\n-bool active;\n+bool is_active;\n")
+NORMALIZED_PATCH = UPSTREAM_PATCH.replace(b"--- ml_drift", b"--- a/ml_drift").replace(
+    b"+++ ml_drift", b"+++ b/ml_drift")
+
+
+def litert_workspace(ref: str, digest: str, *, patched: bool = True) -> str:
     return (
         f'LITERT_REF = "{ref}"\n'
         f'LITERT_SHA256 = "{digest}"\n'
         'http_archive(\n'
         '    name = "litert",\n'
-        '    sha256 = LITERT_SHA256,\n'
+        + ('    patch_args = ["-p1"],\n' + "    patches = " + build_upstream_runtime.litert_patch_list() + "\n"
+           if patched else '    patches = ["@//third_party/litert:litert.patch"],\n')
+        + '    sha256 = LITERT_SHA256,\n'
         '    strip_prefix = "LiteRT-" + LITERT_REF,\n'
         '    url = "https://github.com/google-ai-edge/LiteRT/archive/" + LITERT_REF + ".tar.gz",\n'
         ')\n'
     )
 
 
+def write_upstream_patch(root: Path, data: bytes = NORMALIZED_PATCH) -> Path:
+    path = root / build_upstream_runtime.UPSTREAM_LITERT_PATCH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
 class BuildUpstreamRuntimeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        pins = patch.multiple(
+            build_upstream_runtime,
+            UPSTREAM_LITERT_PATCH_SHA256=hashlib.sha256(UPSTREAM_PATCH).hexdigest(),
+            NORMALIZED_LITERT_PATCH_SHA256=hashlib.sha256(NORMALIZED_PATCH).hexdigest(),
+        )
+        pins.start()
+        self.addCleanup(pins.stop)
+
     def test_source_build_rejects_an_older_compatibility_tag(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "historical native release ref"):
-            build_upstream_runtime.build_runtime(Path("missing"), "macos", "arm64", "v0.19.1", None)
+            build_upstream_runtime.build_runtime(Path("missing"), "macos", "arm64", "v0.20.0", None)
 
     def test_android_build_checks_executor_actions_before_compiling(self) -> None:
         with tempfile.TemporaryDirectory() as temp, patch.multiple(
@@ -75,8 +100,8 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             calls["prepare_bridge_package"].return_value = []
             calls["run"].side_effect = [SimpleNamespace(stdout="graph"), RuntimeError("Bazel build reached")]
             with self.assertRaisesRegex(RuntimeError, "Bazel build reached"):
-                build_upstream_runtime.build_runtime(root, "android", "arm64", "v0.20.0", "8")
-            calls["patch_android_automatic_gpu"].assert_called_once_with(root, "v0.20.0")
+                build_upstream_runtime.build_runtime(root, "android", "arm64", "v0.20.1", "8")
+            calls["patch_android_automatic_gpu"].assert_called_once_with(root, "v0.20.1")
             calls["verify_executor_compile_actions"].assert_called_once_with("graph")
             query, build = (call.args[0] for call in calls["run"].call_args_list)
             self.assertIn("aquery", query)
@@ -87,7 +112,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             calls["run"].reset_mock(side_effect=True)
             calls["verify_executor_compile_actions"].side_effect = RuntimeError("unexpected GPU backend")
             with self.assertRaisesRegex(RuntimeError, "unexpected GPU backend"):
-                build_upstream_runtime.build_runtime(root, "android", "x64", "v0.20.0", "8")
+                build_upstream_runtime.build_runtime(root, "android", "x64", "v0.20.1", "8")
             self.assertEqual(calls["run"].call_count, 1)
 
     def test_android_v019_build_rejects_a_runtime_without_both_gpu_samplers(self) -> None:
@@ -142,7 +167,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
     def test_main_rejects_shared_litert_on_both_build_paths(self) -> None:
         for source_root in (True, False):
             with self.subTest(source_root=source_root), tempfile.TemporaryDirectory() as temp:
-                argv = ["build_upstream_runtime.py", "--upstream-tag", "v0.20.0",
+                argv = ["build_upstream_runtime.py", "--upstream-tag", "v0.20.1",
                         "--platform", "linux", "--arch", "x64"]
                 if source_root:
                     argv += ["--source-root", temp]
@@ -220,20 +245,39 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             self.assertRegex(archive.name, r"^LiteRT-LM-[0-9a-f]{64}\.tar\.gz$")
 
     def test_workspace_applies_litert_carries_only_to_the_audited_pin(self) -> None:
-        original = litert_workspace(LITERT_REF, LITERT_ARCHIVE_SHA256) + (
+        original = litert_workspace(LITERT_REF, LITERT_ARCHIVE_SHA256, patched=False) + (
             f'http_archive(\n    name = "minizip",\n    url = "{build_upstream_runtime.ZLIB_URL}",\n)\n'
         )
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             workspace = root / "WORKSPACE"
             workspace.write_text(original, encoding="utf-8")
+            upstream_patch = write_upstream_patch(root, UPSTREAM_PATCH)
             build_upstream_runtime.patch_upstream_workspace(root, patch_litert_carries=True)
             build_upstream_runtime.patch_upstream_workspace(root, patch_litert_carries=True)
             for _ in range(2):
                 build_upstream_runtime.patch_upstream_workspace(root, patch_litert_carries=True, patch_npu=True)
-            for path in (STAGING_PATCH, FRESH_CACHE_PATCH, build_upstream_runtime.NPU_PATCH):
-                marker = f'"@//bridge:{Path(path).name}"'
-                self.assertEqual(workspace.read_text(encoding="utf-8").count(marker), 1)
+            text = workspace.read_text(encoding="utf-8")
+            self.assertEqual(text.count("    patches = "), 1)
+            self.assertEqual(text.count('    patch_args = ["-p1"],'), 1)
+            self.assertIn(
+                'patches = ["@//third_party/litert:litert.patch", '
+                '"@//bridge:litert_xnnpack_fresh_cache_v020.patch", '
+                '"@//bridge:npu_placement_litert_v020.patch"],', text,
+            )
+            self.assertEqual(upstream_patch.read_bytes(), NORMALIZED_PATCH)
+            for replacement in ('    patches = [],',
+                                '    patches = ["@//third_party/litert:litert.patch"],\n    patches = [],'):
+                with self.subTest(patches=replacement):
+                    workspace.write_text(original.replace(
+                        '    patches = ["@//third_party/litert:litert.patch"],', replacement,
+                    ), encoding="utf-8")
+                    with self.assertRaisesRegex(RuntimeError, "Unexpected LiteRT patch list"):
+                        build_upstream_runtime.patch_upstream_workspace(root, patch_litert_carries=True)
+            workspace.write_text(original, encoding="utf-8")
+            upstream_patch.write_bytes(UPSTREAM_PATCH + b"modified\n")
+            with self.assertRaisesRegex(RuntimeError, "Unexpected upstream LiteRT patch"):
+                build_upstream_runtime.patch_upstream_workspace(root, patch_litert_carries=True)
 
             for pin, digest in (("LITERT_REF", LITERT_REF),
                                 ("LITERT_SHA256", LITERT_ARCHIVE_SHA256)):
@@ -246,12 +290,13 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                         )
                     self.assertEqual(workspace.read_text(encoding="utf-8"), drift)
 
-    def test_windows_v020_uses_the_android_rules_and_engine_fd_patches(self) -> None:
+    def test_windows_adds_only_the_ml_drift_workspace_patch_and_engine_fd_carry(self) -> None:
         call = "tf_workspace2()\n"
         original = (
             f'TENSORFLOW_REF = "{TENSORFLOW_REF}"\n'
             'load("@org_tensorflow//tensorflow:workspace2.bzl", "tf_workspace2")\n\n'
             + call
+            + ML_DRIFT_WORKSPACE
         )
         with tempfile.TemporaryDirectory() as temp, patch.multiple(
             build_upstream_runtime,
@@ -274,41 +319,26 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             calls["materialize_git_lfs_libraries"].return_value = 0
             calls["prepare_bridge_package"].return_value = []
             calls["run"].side_effect = RuntimeError("Bazel reached")
-            for platform, tag in (("windows", "v0.20.0"), ("linux", "v0.20.0")):
+            for platform, tag in (("windows", "v0.20.1"), ("linux", "v0.20.1")):
                 with self.subTest(platform=platform, tag=tag):
                     workspace.write_text(original, encoding="utf-8")
                     fd_patch.reset_mock()
+                    calls["fetch_audited_archives"].reset_mock()
                     for _ in range(2):
                         with self.assertRaisesRegex(RuntimeError, "Bazel reached"):
                             build_upstream_runtime.build_runtime(root, platform, "x64", tag, None)
-                    text = workspace.read_text(encoding="utf-8")
-                    if (platform, tag) == ("windows", "v0.20.0"):
-                        self.assertEqual([call.args for call in fd_patch.call_args_list],
+                    pins = calls["fetch_audited_archives"].call_args.args[-1]
+                    if platform == "windows":
+                        self.assertEqual(workspace.read_text(encoding="utf-8"), original.replace(
+                            ML_DRIFT_ARCHIVE_HEADER, ML_DRIFT_ARCHIVE_HEADER + ML_DRIFT_PATCH_ATTRIBUTES,
+                        ))
+                        self.assertIn("ml_drift", pins)
+                        self.assertEqual([invocation.args for invocation in fd_patch.call_args_list],
                                          [(root, tag), (root, tag)])
-                        name = 'name = "build_bazel_rules_android"'
-                        self.assertEqual(text.count(name), 1)
-                        self.assertLess(text.index(name), text.index(call))
-                        self.assertIn('patch_args = ["-p1"]', text)
-                        self.assertIn('patches = ["@//bridge:rules_android_tensorflow_v020.patch"]', text)
-                        self.assertIn('sha256 = "af84b69ab3d16dd1a41056286e6511f147a94ccea995603e13e934c915c1631c"', text)
-                        self.assertNotIn("patch_cmds", text)
                     else:
+                        self.assertEqual(workspace.read_text(encoding="utf-8"), original)
+                        self.assertNotIn("ml_drift", pins)
                         fd_patch.assert_not_called()
-                        self.assertEqual(text, original)
-
-    def test_windows_android_rules_patch_rejects_a_different_tensorflow_ref(self) -> None:
-        original = (
-            f'TENSORFLOW_REF = "{"0" * 40}"\n'
-            'load("@org_tensorflow//tensorflow:workspace2.bzl", "tf_workspace2")\n\n'
-            'tf_workspace2()\n'
-        )
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            workspace = root / "WORKSPACE"
-            workspace.write_text(original, encoding="utf-8")
-            with self.assertRaisesRegex(RuntimeError, "TensorFlow pin changed"):
-                build_upstream_runtime.patch_windows_rules_android(root)
-            self.assertEqual(workspace.read_text(encoding="utf-8"), original)
 
     def test_source_root_verifies_resolved_archives_before_compilation(self) -> None:
         workspace = litert_workspace(LITERT_REF, LITERT_ARCHIVE_SHA256) + declare_patched_xnnpack(
@@ -425,6 +455,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                     else:
                         faults.enter_context(patch.object(Path, "open", autospec=True, side_effect=open_path))
                 (root / "WORKSPACE").write_text(workspace, encoding="utf-8")
+                write_upstream_patch(root)
                 (root / ".bazelrc").write_text(
                     f"common {UPSTREAM_REGISTRY}\n"
                     "try-import %workspace%/.bazelrc.user\n"
@@ -469,7 +500,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
 
                 calls["run"].side_effect = run
                 args = ["build_upstream_runtime.py", "--source-root", str(root),
-                        "--upstream-tag", "v0.20.0", "--platform", "macos", "--arch", "arm64"]
+                        "--upstream-tag", "v0.20.1", "--platform", "macos", "--arch", "arm64"]
                 with patch("sys.argv", args), self.assertRaisesRegex(RuntimeError, message) as failure:
                     build_upstream_runtime.main()
                 compilations = [call for call in calls["run"].call_args_list if "build" in call.args[0]]
@@ -495,8 +526,9 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "WORKSPACE").write_text(workspace, encoding="utf-8")
+            write_upstream_patch(root)
             args = ["build_upstream_runtime.py", "--source-root", str(root),
-                    "--upstream-tag", "v0.20.0", "--platform", "macos", "--arch", "arm64"]
+                    "--upstream-tag", "v0.20.1", "--platform", "macos", "--arch", "arm64"]
             for fixture, option in fixtures:
                 with self.subTest(fixture=fixture), patch("sys.argv", args), patch.multiple(
                     build_upstream_runtime,
@@ -527,7 +559,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             message = "both WORKSPACE and WORKSPACE.bazel"
 
             args = ["build_upstream_runtime.py", "--source-root", str(root),
-                    "--upstream-tag", "v0.20.0", "--platform", "macos", "--arch", "arm64"]
+                    "--upstream-tag", "v0.20.1", "--platform", "macos", "--arch", "arm64"]
             with self.subTest(route="prepared"), patch("sys.argv", args), patch.object(
                 build_upstream_runtime, "patch_asr_untimed_overlap",
                 side_effect=RuntimeError("reached source patching"),
@@ -544,12 +576,12 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 side_effect=RuntimeError("reached workspace patching"),
             ) as patch_workspace:
                 with self.assertRaisesRegex(RuntimeError, message):
-                    build_upstream_runtime.download_upstream("v0.20.0", "v0.20.0", work_dir)
+                    build_upstream_runtime.download_upstream("v0.20.1", "v0.20.1", work_dir)
                 patch_workspace.assert_not_called()
 
             with self.subTest(route="verifier"), self.assertRaisesRegex(RuntimeError, message):
                 build_upstream_runtime.verify_carried_dependency_pins(
-                    root, "v0.20.0",
+                    root, "v0.20.1",
                 )
 
             for name in ("WORKSPACE", "WORKSPACE.bazel"):
@@ -558,26 +590,24 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
     def test_source_root_rejects_dependency_archive_drift_before_bazel(self) -> None:
         parent_ref = "d0ef0ad58bd87565a92000feef5be758505af84f"
         parent_sha = "778916714cd43383f2204bc2f5114e18a25035b3f84b157776898e788bb2d49f"
-        litert = litert_workspace(LITERT_REF, LITERT_ARCHIVE_SHA256).replace(
-            '    name = "litert",\n',
-            f'    name = "litert",\n    patches = ["@//bridge:{Path(STAGING_PATCH).name}"],\n',
-        )
+        litert = litert_workspace(LITERT_REF, LITERT_ARCHIVE_SHA256)
         xnnpack = declare_patched_xnnpack(
             f'TENSORFLOW_REF = "{TENSORFLOW_REF}"\n' + TENSORFLOW_ARCHIVE + ")\n"
         )
         cases = (
-            ("alternate LiteRT archive", "v0.20.0", litert.replace(LITERT_REF, parent_ref)
+            ("alternate LiteRT archive", "v0.20.1", litert.replace(LITERT_REF, parent_ref)
              .replace(LITERT_ARCHIVE_SHA256, parent_sha) + xnnpack, "Unexpected LITERT_REF"),
-            ("changed LiteRT digest", "v0.20.0",
+            ("changed LiteRT digest", "v0.20.1",
              litert.replace(LITERT_ARCHIVE_SHA256, parent_sha) + xnnpack, "Unexpected LITERT_SHA256"),
-            ("archive overrides digest", "v0.20.0",
+            ("archive overrides digest", "v0.20.1",
              litert.replace("sha256 = LITERT_SHA256,", f'sha256 = "{parent_sha}",') + xnnpack,
              "Unexpected LiteRT archive sha256"),
-            ("shadowed LiteRT revision", "v0.20.0",
+            ("shadowed LiteRT revision", "v0.20.1",
              f'LITERT_REF="{parent_ref}"\n' + litert + xnnpack, "Unexpected LITERT_REF"),
-            ("XNNPACK digest drift", "v0.20.0",
+            ("XNNPACK digest drift", "v0.20.1",
              litert + xnnpack.replace(XNNPACK_SHA256, "0" * 64), "Unexpected XNNPACK archive"),
-            ("XNNPACK archive missing", "v0.20.0", litert, "Unexpected XNNPACK archive"),
+            ("XNNPACK archive missing", "v0.20.1", litert + f'TENSORFLOW_REF = "{TENSORFLOW_REF}"\n',
+             "Unexpected XNNPACK archive"),
         )
         for label, tag, workspace, message in cases:
             with self.subTest(label=label), tempfile.TemporaryDirectory() as temp, patch.multiple(
@@ -595,6 +625,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 calls["materialize_git_lfs_libraries"].return_value = 0
                 calls["run"].side_effect = RuntimeError("Bazel reached")
                 (root / "WORKSPACE").write_text(workspace, encoding="utf-8")
+                write_upstream_patch(root)
                 with patch("sys.argv", args), self.assertRaisesRegex(RuntimeError, message):
                     build_upstream_runtime.main()
                 calls["run"].assert_not_called()
@@ -609,7 +640,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             (source_root / "bazel-out").symlink_to(exec_root / "bazel-out", target_is_directory=True)
             sources = {}
             files = []
-            for name in (build_upstream_runtime.STAGING_SOURCES | build_upstream_runtime.FRESH_CACHE_SOURCES | build_upstream_runtime.NPU_SOURCES):
+            for name in (build_upstream_runtime.LITERT_UPSTREAM_POSTIMAGES | build_upstream_runtime.FRESH_CACHE_SOURCES | build_upstream_runtime.NPU_SOURCES):
                 postimage = name.encode() + b"\n"
                 sources[name] = ("", build_upstream_runtime.source_sha256(postimage))
                 file = output_base / "external" / "litert" / name
@@ -619,7 +650,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
 
             with patch.multiple(
                 build_upstream_runtime,
-                STAGING_SOURCES={name: sources[name] for name in build_upstream_runtime.STAGING_SOURCES},
+                LITERT_UPSTREAM_POSTIMAGES={name: sources[name][1] for name in build_upstream_runtime.LITERT_UPSTREAM_POSTIMAGES},
                 NPU_SOURCES={name: sources[name] for name in build_upstream_runtime.NPU_SOURCES},
                 FRESH_CACHE_SOURCES={name: sources[name] for name in build_upstream_runtime.FRESH_CACHE_SOURCES},
             ):
@@ -663,7 +694,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
         with patch.object(
             package_upstream_prebuilts, "apply_prebuilt_override"
         ) as apply_override:
-            build_upstream_runtime.stage_runtime_overrides("v0.20.0", "android", "arm64")
+            build_upstream_runtime.stage_runtime_overrides("v0.20.1", "android", "arm64")
         apply_override.assert_called_once()
         selected = apply_override.call_args.args[0]
         self.assertEqual(selected.target_path, "bin/android/arm64/libwebgpu_dawn.so")
