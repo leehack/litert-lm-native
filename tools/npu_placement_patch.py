@@ -2,6 +2,7 @@
 import hashlib
 from pathlib import Path
 
+from litert_source_pins import LITERT_REF
 from source_patch_utils import active_source_carries, apply_source_patch
 
 LM_PATCH = "native/bridge/npu_placement_lm_v020.patch"
@@ -12,20 +13,20 @@ LM_SOURCES = {
         "4190610313f0317a8e634d29ba06b43f1c637ff0229237e84aafab177d9de14f",
     ),
     "runtime/conversation/conversation.cc": (
-        "bcd284bc4738df7c2e360e1f14ca734962a4688ee2ea79ba493ef820b68ec15e",
-        "96ed672ec12b12df74ae5609b7b271f1cb9fc9e633ff6550ca1096a892c29a4c",
+        "fe59428d7105b5734bf432ed8694924f8cb936a338ce935058e64bcc878a53b9",
+        "2d904d30765681001be253b86055021b152ae466af5f90e5b5f94481c75f7ca6",
     ),
     "runtime/executor/BUILD": (
-        "062badcf243706b668fa32f6043ad374ec89fa550fc2f3fa331308666d01a0c5",
-        "cc83d6fb0dac295fcc9413ca51f5bfdefa4bcc9a9f1233b60167e452be90cb9b",
+        "ce83f62f3b8c1547bb1959121ede7995e1898ff5d288d7ecaf120dffa139f296",
+        "062ef7798fdbd81873a4e01a59953019a59435ffd6f332882de78a9bff2bdbab",
     ),
     "runtime/executor/llm_litert_compiled_model_executor.cc": (
         "4ccb5ef331ab7d10927d618fee8041cf030500700646efeb2aab0e57c3212c32",
         "eb2954454361439c9c80238fcde11500548f3c2ea5698d591b49b21106156be2",
     ),
     "runtime/executor/llm_litert_npu_compiled_model_executor.cc": (
-        "dea2ec7a0c6e2c03f37dfd424789b683bbfcf5c1eacfb16acfe80cd961479320",
-        "02178cf49f2e4e82789d1124f72979ca4dcdf8bbb50d057f8c56f5d7d53515c4",
+        "080f3e4121f0fbed33b1f9685fa1bd615d5cd0378d67f5a7e83e2eb4f0c1df7f",
+        "76a1c5da1d3a64828d55ccc24e6243980e3414b3c515cedbe0f64f9413a78eb5",
     ),
     "runtime/framework/resource_management/BUILD": (
         "cab3d9f02f01f98482b5eadd7d18437967f6c725128c71f5899ed61fc92260ed",
@@ -42,12 +43,12 @@ LM_SOURCES = {
 }
 LITERT_SOURCES = {
     "litert/runtime/BUILD": (
-        "87761eb7945954405028275535f2983e114a36b115ac5e96c6bea67060195d40",
-        "14572f391269812c89cd67cb71e1d46c1f217e114142813a838dc78b96c7258a",
+        "68140051e0d3ec389e4f9b075927ffaa0ee3d2b3992349a198c379d85bab498e",
+        "2a046e0431d50396b0dd38d1762317ee612d988976650cc7b720458f41a3d5c6",
     ),
     "litert/runtime/compiled_model.cc": (
-        "670eb1f5868c692da43dff35d094baa39545ef9a858f794a61c60156d78d025b",
-        "4f53d337b8cb2ad7d1a47195ae96149d4d78fe3fbd26ad58bf55353095b7906a",
+        "7723bdd7bb3ff5e723848231a51085dfb7ebbd57bfb7e316b3d491d30f4881a5",
+        "998216550a95532f123283896105fa46a7f303e572247388827b3d276de60889",
     ),
     "litert/runtime/compiled_model.h": (
         "aab1d28e05225854aedff760c8d36655d1018bd8e96bc19566ee5f1cbf563d2a",
@@ -90,7 +91,7 @@ def manifest(tag: str) -> list[dict]:
     entries = []
     for patch, sources, prefix in (
         (LM_PATCH, LM_SOURCES, ""),
-        (LITERT_PATCH, LITERT_SOURCES, "LiteRT@bf49eb62406d15948261a840c9dcd8e4f13b478c/"),
+        (LITERT_PATCH, LITERT_SOURCES, f"LiteRT@{LITERT_REF}/"),
     ):
         sha = hashlib.sha256((Path(__file__).resolve().parents[1] / patch).read_bytes()).hexdigest()
         entries.extend({

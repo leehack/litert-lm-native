@@ -37,7 +37,7 @@ class PrebuiltOverridesTest(unittest.TestCase):
         )
 
     def test_supported_versions_keep_the_validated_android_dawn_rollback(self) -> None:
-        for tag in ("v0.20.0",):
+        for tag in ("v0.20.0", "v0.20.1"):
             with self.subTest(tag=tag):
                 self._assert_dawn_rollback(tag)
 

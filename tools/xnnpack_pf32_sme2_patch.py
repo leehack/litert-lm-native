@@ -9,14 +9,14 @@ PATCH_PATH = "native/bridge/xnnpack_pf32_sme2.patch"
 # The PF32 SME2 kernels introduced here are nondeterministic with multiple
 # threads (google/XNNPACK#11789).
 REVERTED_COMMIT = "70a9c5e8acf90bef0c56f33a14529027585fd436"
-TENSORFLOW_REF = "faa06da43657488c1f7479289d11d15e03a15ba1"
-XNNPACK_COMMIT = "08cc38b61f7589f84e91c6e343e0f130ae3279ca"
-XNNPACK_SHA256 = "1c94d80ff3069b3510e54b41a2c82729a4053724a682fcb09840af296dcaa07c"
+TENSORFLOW_REF = "5c0b7a5946f0f485e3a532b2a00e03f42a6e14c1"
+XNNPACK_COMMIT = "d89ef6669a14db203b3b7935b1b3862cb63fb6df"
+XNNPACK_SHA256 = "aab0ed2b3972125ca057b8e2b16127fbf68f8128ea07dd7efe56cdb92f2c1917"
 XNNPACK_URL = f"https://github.com/google/XNNPACK/archive/{XNNPACK_COMMIT}.zip"
 SOURCES = {
     "src/configs/gemm-config.c": (
-        "77f6499beb82d69ca19dd9ca31a7c591b07c78863c158701b1125dcee0bb843d",
-        "0eff752814ec351176c48461832907ab8841c81d06c330483dae1cf45d233a9c",
+        "0967ea0d1d9aba4c0efc2bf64f2c4683201e2e34f6d7f8b1bb74aa3b93fd7fb1",
+        "7297696007430648a2bf3b1bbde03d9f32b7cbcbcf8a84ba79bfddd9887909e3",
     ),
     "src/pf32-gemm/pf32-gemm-1x32-minmax-neonsme2.c": (
         "777115eb004977880b26ec4313d94a09f73157cbc44f3196585a1497411cbcc7",
@@ -66,9 +66,16 @@ ARCHIVE = archive(TENSORFLOW_REF, XNNPACK_COMMIT, XNNPACK_SHA256)
 TENSORFLOW_ARCHIVE = '# TensorFlow\nhttp_archive(\n    name = "org_tensorflow",\n'
 
 
+def verify_tensorflow_pin(workspace: str) -> None:
+    refs = re.findall(r'^TENSORFLOW_REF[ \t]*=[ \t]*(.*)$', workspace, re.MULTILINE)
+    if refs != [f'"{TENSORFLOW_REF}"']:
+        raise RuntimeError("TensorFlow pin changed; requalify the XNNPACK patches")
+
+
 def verify_patched_xnnpack_archive(workspace: str, compatibility_tag: str) -> None:
     if not active_source_carries(compatibility_tag):
         raise RuntimeError(f"XNNPACK carries are unavailable for {compatibility_tag}; use its historical release ref")
+    verify_tensorflow_pin(workspace)
     if (workspace.count(ARCHIVE + TENSORFLOW_ARCHIVE) != 1
             or len(re.findall(r'^\s*name = "XNNPACK",$', workspace, re.MULTILINE)) != 1):
         raise RuntimeError("Unexpected XNNPACK archive in WORKSPACE; requalify the XNNPACK patches")
@@ -76,10 +83,7 @@ def verify_patched_xnnpack_archive(workspace: str, compatibility_tag: str) -> No
 
 def declare_patched_xnnpack(workspace_text: str) -> str:
     """Inserts the patched XNNPACK archive before the TensorFlow archive."""
-    refs = re.findall(r'^TENSORFLOW_REF = "([0-9a-f]{40})"$', workspace_text, re.MULTILINE)
-    # Starlark uses the last assignment.
-    if not refs or refs[-1] != TENSORFLOW_REF:
-        raise RuntimeError("TensorFlow pin changed; requalify the XNNPACK patches")
+    verify_tensorflow_pin(workspace_text)
     if ARCHIVE in workspace_text:
         return workspace_text
     if re.search(r'^\s*name = "XNNPACK",$', workspace_text, re.MULTILINE):

@@ -6,3 +6,5 @@
 /.github/workflows/native_release.yml @leehack
 /tools/litert_lm_text_lora_smoke.py @leehack
 /docs/android_protobuf_isolation.md @leehack
+/tools/fixtures/source_patches_v0200.json @leehack
+/tools/litert_source_pins.py @leehack

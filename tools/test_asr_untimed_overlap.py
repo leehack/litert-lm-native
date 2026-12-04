@@ -27,7 +27,7 @@ class AsrUntimedOverlapTest(unittest.TestCase):
 
     def test_newer_and_unknown_versions_require_explicit_patch_decision(self):
         from asr_overlap_patch import source_patch_manifest
-        for tag in ("v0.20.1", "v0.20.2", "v1.0.0", "v0.19.0-rc.1", "main"):
+        for tag in ("v0.20.2", "v0.20.2", "v1.0.0", "v0.19.0-rc.1", "main"):
             with self.subTest(tag=tag):
                 # Check before source I/O or build, and on the release manifest
                 # path too. Updating a postimage hash cannot bypass this gate.
@@ -55,14 +55,14 @@ class AsrUntimedOverlapTest(unittest.TestCase):
             source.write_bytes(original)
             build.patch_asr_untimed_overlap(root, "v0.17.1")
             self.assertEqual(source.read_bytes(), original)
-            build.patch_asr_untimed_overlap(root, "v0.20.0")
+            build.patch_asr_untimed_overlap(root, "v0.20.1")
             patched = source.read_bytes()
             self.assertNotEqual(patched, original)
-            build.patch_asr_untimed_overlap(root, "v0.20.0")
+            build.patch_asr_untimed_overlap(root, "v0.20.1")
             self.assertEqual(source.read_bytes(), patched)
             source.write_bytes(original + b"// drift\n")
             with self.assertRaisesRegex(RuntimeError, "requalify untimed overlap"):
-                build.patch_asr_untimed_overlap(root, "v0.20.0")
+                build.patch_asr_untimed_overlap(root, "v0.20.1")
             self.assertEqual(source.read_bytes(), original + b"// drift\n")
 
     def test_crlf_and_autocrlf_application_and_postimage(self):
@@ -80,9 +80,9 @@ class AsrUntimedOverlapTest(unittest.TestCase):
                     source.parent.mkdir(parents=True)
                     source.write_bytes(original.replace(b"\n", ending))
                     with patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(config)}):
-                        build.patch_asr_untimed_overlap(root, "v0.20.0")
+                        build.patch_asr_untimed_overlap(root, "v0.20.1")
                         self.assertEqual(source_sha256(source.read_bytes()), POSTIMAGE_SHA256)
-                        build.patch_asr_untimed_overlap(root, "v0.20.0")
+                        build.patch_asr_untimed_overlap(root, "v0.20.1")
 
     def test_patch_attributes_preserve_lf_on_windows_checkout(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -107,7 +107,7 @@ class AsrUntimedOverlapTest(unittest.TestCase):
             source.write_bytes((REPO / "tools/fixtures/timestamp_text_merger_v020.cc").read_bytes())
             with patch.object(build.subprocess, "run"):
                 with self.assertRaisesRegex(RuntimeError, "postimage mismatch"):
-                    build.patch_asr_untimed_overlap(root, "v0.20.0")
+                    build.patch_asr_untimed_overlap(root, "v0.20.1")
 
     def test_runtime_patches_before_bazel_including_source_root_mode(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -115,8 +115,8 @@ class AsrUntimedOverlapTest(unittest.TestCase):
             with (patch.object(build, "verify_carried_dependency_pins"),
                   patch.object(build, "patch_asr_untimed_overlap", side_effect=RuntimeError("patch gate")) as gate):
                 with self.assertRaisesRegex(RuntimeError, "patch gate"):
-                    build.build_runtime(root, "macos", "arm64", "v0.20.0", "2")
-                gate.assert_called_once_with(root, "v0.20.0")
+                    build.build_runtime(root, "macos", "arm64", "v0.20.1", "2")
+                gate.assert_called_once_with(root, "v0.20.1")
 
     def test_patch_applies_inside_a_worktree_without_touching_its_root(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -128,7 +128,7 @@ class AsrUntimedOverlapTest(unittest.TestCase):
             original = (REPO / "tools/fixtures/timestamp_text_merger_v020.cc").read_bytes()
             source.write_bytes(original)
             with patch.object(subprocess, "run", wraps=subprocess.run) as git:
-                build.patch_asr_untimed_overlap(upstream, "v0.20.0")
+                build.patch_asr_untimed_overlap(upstream, "v0.20.1")
             self.assertEqual(build.source_sha256(original), build.ASR_PREIMAGE)
             self.assertEqual(build.source_sha256(source.read_bytes()), build.ASR_POSTIMAGE)
             self.assertEqual(git.call_count, 2)

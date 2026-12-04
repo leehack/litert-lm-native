@@ -19,9 +19,9 @@ def apply_source_patch(
 
 def active_source_carries(tag: str) -> bool:
     """Older release refs own their carries. A newer baseline requires requalification."""
-    if tag == "v0.20.0":
+    if tag == "v0.20.1":
         return True
     version = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag)
-    if version and tuple(map(int, version.groups())) < (0, 20, 0):
+    if version and tuple(map(int, version.groups())) < (0, 20, 1):
         return False
     raise RuntimeError(f"LiteRT-LM source carries have no explicit decision for {tag}")

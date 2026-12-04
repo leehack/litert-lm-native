@@ -51,9 +51,9 @@ class XnnpackPqs8Qc4wSme2PatchTest(unittest.TestCase):
         self.assertEqual(build.xnnpack_postimages(), expected)
 
     def test_manifest_records_the_opt_out_last(self) -> None:
-        records = [r for r in source_patch_manifest("v0.20.0")
+        records = [r for r in source_patch_manifest("v0.20.1")
                    if r["id"].startswith("xnnpack-")]
-        self.assertEqual(records[-1:], xnnpack_qc4w_patch_manifest("v0.20.0"))
+        self.assertEqual(records[-1:], xnnpack_qc4w_patch_manifest("v0.20.1"))
         record = records[-1]
         self.assertEqual(record["id"], "xnnpack-pqs8-qc4w-sme2")
         self.assertEqual(record["path"], PATCH_PATH)

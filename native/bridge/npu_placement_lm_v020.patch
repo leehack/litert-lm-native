@@ -96,14 +96,14 @@
          ":common_utils",
          ":executor_settings_base",
          ":executor_stats",
-@@ -768,6 +769,7 @@
+@@ -769,6 +770,7 @@
      srcs = ["llm_litert_npu_compiled_model_executor.cc"],
      hdrs = ["llm_litert_npu_compiled_model_executor.h"],
      deps = [
 +        "//bridge:npu_observation",
+         ":executor_settings_base",
          ":litert_compiled_model_executor_utils",
          ":llm_executor",
-         ":llm_executor_io_types",
 --- a/runtime/executor/llm_litert_compiled_model_executor.cc
 +++ b/runtime/executor/llm_litert_compiled_model_executor.cc
 @@ -13,6 +13,7 @@

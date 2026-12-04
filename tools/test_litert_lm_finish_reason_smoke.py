@@ -68,10 +68,11 @@ class FinishReasonSmokeTest(unittest.TestCase):
 
     def test_abi_only_expects_version_one_only_for_patched_tags(self) -> None:
         self.assertEqual(smoke.expected_abi_version("v0.20.0"), 1)
+        self.assertEqual(smoke.expected_abi_version("v0.20.1"), 1)
         with self.assertRaisesRegex(RuntimeError, "historical native release ref"):
             smoke.expected_abi_version("v0.19.1")
         with self.assertRaisesRegex(RuntimeError, "no explicit decision"):
-            smoke.expected_abi_version("v0.20.1")
+            smoke.expected_abi_version("v0.20.2")
 
     def test_abi_only_requires_the_tag_in_process_litert_marker(self) -> None:
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
@@ -84,7 +85,7 @@ class FinishReasonSmokeTest(unittest.TestCase):
                     self.assertEqual(smoke.in_process_litert_matches(library, tag), expected)
 
     def test_abi_only_main_fails_when_the_in_process_marker_mismatches(self) -> None:
-        tag = "v0.20.0"
+        tag = "v0.20.1"
         for marker, expected_status in ((1, 0), (0, 1)):
             library = SimpleNamespace(
                 stream_proxy_finish_reason_abi_version=Mock(
@@ -102,7 +103,7 @@ class FinishReasonSmokeTest(unittest.TestCase):
 
     def test_v020_abi_only_requires_c_api_1_1_0(self) -> None:
         argv = ["smoke", "--library", "runtime.so", "--abi-only",
-                "--upstream-tag", "v0.20.0"]
+                "--upstream-tag", "v0.20.1"]
         library = SimpleNamespace(
             stream_proxy_finish_reason_abi_version=Mock(return_value=1),
             litert_lm_native_in_process_litert_abi_version=Mock(return_value=1),

@@ -2,18 +2,18 @@
 import hashlib
 from pathlib import Path
 
-from litert_stage_spatial_tensors_patch import LITERT_REF
+from litert_source_pins import LITERT_REF
 from source_patch_utils import active_source_carries
 
 PATCH_PATH = "native/bridge/litert_xnnpack_fresh_cache_v020.patch"
 SOURCES = {
     "tflite/delegates/xnnpack/weight_cache.cc": (
-        "348b1b14d9223a110d0dabea3890fc20bef27fe578c65a8355e02f80a09a630f",
-        "5521d7042b36f47539d4c49bcc893ee79d2cd3f1bd8d9c59f2eee2fda08560b6",
+        "95f6a194783f50ea79647ee7ed06ac7283fa948237554da3375fdd7e9cb78af7",
+        "977edd7c83033a3fd4c4ced860f5add042a809f3fcddb6d75c5fda62ad1483cb",
     ),
     "tflite/delegates/xnnpack/weight_cache.h": (
-        "01d075c069b746eba06797b77906bdb677846c5a0146590dcc22abb07c59a05e",
-        "fa6a2da8599a020af5b3796db1b50578d95ac0c480050c5775249413e556537c",
+        "9555b182e9ae786c3effcbdaad99100a15b0973fe8e162f89e1c60cfc5827b22",
+        "6ad198b56faa65dae4be85806604984f5b040960f4aa68a9905b94962f9c7c82",
     ),
 }
 

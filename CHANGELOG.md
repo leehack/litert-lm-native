@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Move native build qualification to LiteRT-LM v0.20.1 and LiteRT 2.4.1 while keeping the pinned Android Dawn rollback.
+- Use LiteRT 2.4.1's spatial tensor staging after the macOS Metal sampler-lookahead controls passed.
 - Add a versioned Android NPU turn-progress export that reports observed dispatch during streaming.
 - Add an optional Android NPU preflight and per-turn placement signal for the primary text model.
 

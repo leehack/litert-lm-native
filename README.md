@@ -183,7 +183,7 @@ Development builds use `g<first-12-of-full-upstream-SHA>` and development
 rebuilds append the same compact `-N`. Historical `-native.N` releases remain
 immutable and consumable but are never emitted again.
 
-The current source builder qualifies LiteRT-LM v0.20.0. Reproduce an older
+The current source builder targets LiteRT-LM v0.20.1. Reproduce an older
 release from its native tag and use the tooling at that ref. The released
 archives and metadata remain available for existing consumers.
 
@@ -221,10 +221,10 @@ Pull-request builds restore matching Bazel caches from the default branch by
 target, upstream commit and build-script hash. A miss builds from scratch.
 Pull requests do not save Bazel caches. Native release builds populate them.
 
-Pull-request qualification targets upstream `v0.20.0` at
-`95df4c2a932b4917ace66fcfef6c154e8d2a6699`. Consumers must admit C API
-`1.1.0` before loading the candidate. See the [v0.20 qualification and carry
-decisions](docs/v020_qualification.md). Android C API 1.x source builds
+Pull-request qualification targets upstream `v0.20.1` at
+`12e5b6543934ee7a8707dbf8b8093dd232ce52d9`. Consumers must admit C API
+`1.1.0` before loading the candidate. See the [v0.20.1 qualification and carry
+decisions](docs/v0201_qualification.md). Android C API 1.x source builds
 keep bundled protobuf private to the runtime link. See the
 [isolation and qualification gates](docs/android_protobuf_isolation.md).
 
