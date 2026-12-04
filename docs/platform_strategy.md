@@ -41,7 +41,8 @@ callbacks. LiteRT-LM 0.15+ opaque stream chunks are translated to that stable
 callback contract inside the bridge. Consumers can probe
 `stream_proxy_callback_abi_version` before registering callbacks. Runtimes built
 with the carried v0.18.0/v0.18.1 finish-reason patch also report why a conversation
-stream ended; consumers probe `stream_proxy_finish_reason_abi_version`.
+stream ended; consumers probe `stream_proxy_finish_reason_abi_version`. From
+v0.20.1, `litert_lm_native_usage_abi_version` reports per-turn token counts.
 
 `litert_lm_native_in_process_litert_abi_version()` reports how the runtime
 reaches LiteRT:

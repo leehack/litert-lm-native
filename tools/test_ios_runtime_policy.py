@@ -38,6 +38,7 @@ class IosSourcePolicyTest(unittest.TestCase):
                       patch.object(builder, "verify_carried_dependency_pins"),
                       patch.object(builder, "patch_asr_untimed_overlap"),
                       patch.object(builder, "patch_stream_finish_reason"),
+                      patch.object(builder, "patch_stream_usage"),
                       patch.object(builder, "patch_huggingface_token_bytes"),
                       patch.object(builder, "apply_android_gpu_safety"),
                       patch.object(builder, "run") as run):

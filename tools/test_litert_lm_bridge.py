@@ -23,7 +23,9 @@ class LiteRtLmBridgeTest(unittest.TestCase):
         modes = ((), ("LITERT_LM_STREAM_CHUNK_API",),
                  ("LITERT_LM_STREAM_CHUNK_API", "LITERT_LM_FINISH_REASON_API"),
                  ("LITERT_LM_STREAM_CHUNK_API", "LITERT_LM_FINISH_REASON_API",
-                  "LITERT_LM_C_API_V1"))
+                  "LITERT_LM_C_API_V1"),
+                 ("LITERT_LM_STREAM_CHUNK_API", "LITERT_LM_FINISH_REASON_API",
+                  "LITERT_LM_C_API_V1", "LITERT_LM_USAGE_API"))
         for defines in modes:
             with self.subTest(defines=defines), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
@@ -56,6 +58,10 @@ class LiteRtLmBridgeTest(unittest.TestCase):
                     "litert_lm_native_in_process_litert_abi_version",
                     "litert_lm_native_text_lora_abi_version",
                     "litert_lm_native_supports_text_lora",
+                    "litert_lm_native_usage_abi_version",
+                    "litert_lm_native_usage_struct_size",
+                    "stream_proxy_get_usage",
+                    "litert_lm_native_conversation_get_last_usage",
                 )})
 
     def test_asr_session_adapter_preserves_both_upstream_apis(self) -> None:
@@ -96,7 +102,9 @@ class LiteRtLmBridgeTest(unittest.TestCase):
         modes = ((), ("LITERT_LM_STREAM_CHUNK_API",),
                  ("LITERT_LM_STREAM_CHUNK_API", "LITERT_LM_FINISH_REASON_API"),
                  ("LITERT_LM_STREAM_CHUNK_API", "LITERT_LM_FINISH_REASON_API",
-                  "LITERT_LM_C_API_V1"))
+                  "LITERT_LM_C_API_V1"),
+                 ("LITERT_LM_STREAM_CHUNK_API", "LITERT_LM_FINISH_REASON_API",
+                  "LITERT_LM_C_API_V1", "LITERT_LM_USAGE_API"))
         for defines in modes:
             with self.subTest(defines=defines), tempfile.TemporaryDirectory() as temp:
                 executable = Path(temp) / "allocation_test"
@@ -122,6 +130,22 @@ class LiteRtLmBridgeTest(unittest.TestCase):
         self._compile_and_run(stream_chunk_api=True, finish_reason_api=True,
                               in_process_litert=True)
 
+    def test_stream_chunk_usage(self) -> None:
+        self._compile_and_run(stream_chunk_api=True, finish_reason_api=True,
+                              usage_api=True)
+
+    def test_usage_requires_stream_chunk_api(self) -> None:
+        compiler = shutil.which("cc") or shutil.which("clang")
+        if compiler is None:
+            self.skipTest("A C compiler is required for bridge validation")
+        result = subprocess.run(
+            [compiler, "-std=c11", "-fsyntax-only",
+             "-DLITERT_LM_USAGE_API=1", str(BRIDGE_SOURCE)],
+            capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("LITERT_LM_USAGE_API requires LITERT_LM_STREAM_CHUNK_API",
+                      result.stderr)
+
     def test_text_lora_support_requires_qualified_build(self) -> None:
         self._compile_and_run(stream_chunk_api=True, text_lora_supported=True)
 
@@ -139,6 +163,7 @@ class LiteRtLmBridgeTest(unittest.TestCase):
     def _compile_and_run(
         self, *, stream_chunk_api: bool, finish_reason_api: bool = False,
         in_process_litert: bool = False, text_lora_supported: bool = False,
+        usage_api: bool = False,
     ) -> None:
         compiler = shutil.which("cc") or shutil.which("clang")
         if compiler is None:
@@ -161,6 +186,8 @@ class LiteRtLmBridgeTest(unittest.TestCase):
                 command.append("-DLITERT_LM_IN_PROCESS_LITERT=1")
             if text_lora_supported:
                 command.append("-DLITERT_LM_TEXT_LORA_SUPPORTED=1")
+            if usage_api:
+                command.append("-DLITERT_LM_USAGE_API=1")
             command.extend(
                 [
                     str(BRIDGE_SOURCE),

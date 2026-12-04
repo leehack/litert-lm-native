@@ -455,3 +455,36 @@ Session-API streams always report 0. The patch's
 `litert_lm_native_stream_chunk_get_finish_reason` can appear in the runtime's
 exported symbols (it does on macOS); it is internal to the bridge, not a
 consumer API, and may change without notice.
+
+### Bridge token usage
+
+When `litert_lm_native_usage_abi_version()` returns 1, conversation turns
+report exact token counts in a `LiteRtLmNativeUsage`
+(`native/bridge/usage_values.h`). Set `struct_size` to
+`litert_lm_native_usage_struct_size()` (32) before each read; a getter leaves a
+NULL or mismatched struct untouched and returns 0.
+
+- `stream_proxy_get_usage(callback_data, &usage)` reads the usage carried by
+  the proxy's final callback. It is set before that callback runs, so read it
+  in the callback or after it, before `stream_proxy_delete`. A fresh proxy
+  returns 0; a reused proxy keeps the previous turn's usage until the next
+  final callback, so never read it while that callback can run.
+- `litert_lm_native_conversation_get_last_usage(conversation, &usage)` reads
+  the latest `litert_lm_conversation_send_message` or
+  `litert_lm_conversation_send_message_stream` turn. Each send resets it, so
+  turns on one conversation must not overlap.
+
+Both return 1 with `LITERT_LM_NATIVE_USAGE_FLAG_AVAILABLE` set, or 0 with
+flags 0 and every count -1. Never treat an unavailable turn as zero tokens.
+
+| Field | Meaning |
+| --- | --- |
+| `prompt_tokens` | Tokens the turn prefilled: its rendered message, including multimodal tokens, plus, on a conversation's first turn, the start token and any preface not prefilled when the conversation was created. Context kept from earlier turns of the same conversation is not counted. |
+| `completion_tokens` | Sampled tokens, excluding a matched end-of-generation sequence of any length and speculative tokens rolled back after a stop or budget. Tokens of a stop sequence the caller applies are included. A natural stop at a cap of N reports N - 1; a cutoff at that cap reports N. |
+| `cached_prompt_tokens` | Always -1 in version 1 (`..._CACHED_PROMPT_TOKENS_AVAILABLE` clear). |
+
+A cancelled turn keeps the counts reached before cancellation. A turn is
+unavailable when it was cancelled before its prefill completed, ended in an
+error, decodes more than one candidate, runs a benchmark decode, or is a
+Session API stream. The counts are independent of the finish reason; read both.
+Version 1 requires the [version-specific usage patch](docs/upstream_patch_audit.md#91-workaround-tracking-per-turn-token-usage).

@@ -227,7 +227,7 @@ New candidates derive `abi.streamProxyCallback` from the same compatibility
 policy that selects the bridge compile mode: ABI 1 before LiteRT-LM 0.15,
 ABI 2 for the 0.15+ opaque stream-chunk adapter. The C getter's selected branch
 must agree with that declaration. This version is separate from the
-finish-reason, allocation-failure, ASR and upstream C API versions.
+finish-reason, allocation-failure, usage, ASR and upstream C API versions.
 
 The published `v0.19.0` manifest incorrectly declared callback ABI 1 while its
 runtime reports 2 ([#107](https://github.com/leehack/litert-lm-native/issues/107)).

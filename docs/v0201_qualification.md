@@ -21,7 +21,8 @@ the patched shader and carry postimages.
 | Carry | v0.20.1 decision |
 | --- | --- |
 | Stream finish reasons | Keep. Refresh digests for the upstream conversation implementation and header. |
-| NPU placement and turn progress | Keep. Rebase the observation dependency for the reworked NPU executor. Keep the LiteRT observation hooks on the new runtime source. |
+| Stream token usage | Add ([#91](https://github.com/leehack/litert-lm-native/issues/91)). Applies after the finish-reason patch. Of its sources, only the conversation implementation and header differ between v0.20.0 and v0.20.1, in rewinding configuration outside the patched code. |
+| NPU placement and turn progress | Keep. Rebase the observation dependency for the reworked NPU executor. Keep the LiteRT observation hooks on the new runtime source. Refresh the conversation and execution-manager context and digests onto the usage postimages. |
 | Android automatic GPU and Qwen3 preflight | Keep. The executor BUILD file receives the automatic-GPU patch before the NPU placement patch. |
 | Android Dawn | Keep both checksum-pinned rollback libraries pending Pixel Mali qualification. Validate the linked runtime's imports against the packaged libraries' exports. |
 | ASR overlap, Hugging Face grammar, Windows C API file descriptor | Keep the previous source patches. |
@@ -52,6 +53,19 @@ The source-built candidate dylib SHA-256 was
 `cd60a66c3e771f261c3c767cf4b7d680248354d8c48abe070492ffc58ab1e85b`.
 CPU checks passed the C API and bridge ABI checks, Qwen inference, text LoRA
 refusal, CPU thread configuration, and the Moonshine and Whisper ASR smokes.
+
+### Token usage (#91)
+
+A local macOS arm64 build of the usage carry passed `tools/litert_lm_usage_smoke.py`
+with Qwen3-0.6B (SHA-256
+`555579ff2f4fd13379abe69c1c3ab5200f7338bc92471557f1d6614a6e5ab0b4`) and
+Gemma 4 E2B. Greedy natural turns of 549 and 50 tokens reproduced as natural
+stops at caps of 550 and 51 and as cutoffs at 549 and 50. Prompt counts equal
+the tokenized rendered turn plus the start token. Blocking sends match streams,
+a failed send is unavailable, and a cancelled turn keeps its partial counts.
+With Gemma 4 E2B MTP speculative decoding enabled, the output and counts match
+the non-speculative run. Both chained Android source orders were checked on the
+v0.20.1 tree: automatic GPU, finish reason, usage, then NPU observation.
 
 NPU bundles still need ahead-of-time bytecode or a configured compiler plugin.
 Upstream no longer derives the compiler plugin directory from the dispatch

@@ -70,6 +70,11 @@ from stream_finish_reason_patch import (
     PATCH_PATH as FINISH_REASON_PATCH_PATH,
     SOURCES as FINISH_REASON_SOURCES,
 )
+from stream_usage_patch import (
+    BAZEL_DEFINE as USAGE_DEFINE,
+    PATCH_PATH as USAGE_PATCH_PATH,
+    SOURCES as USAGE_SOURCES,
+)
 from windows_dxc import stage_windows_dxc
 from windows_engine_fd_patch import apply as patch_windows_engine_fd
 from windows_ml_drift_patch import (
@@ -192,28 +197,39 @@ def patch_asr_untimed_overlap(source_root: Path, upstream_tag: str) -> None:
     print("Applied audited untimed ASR overlap patch", flush=True)
 
 
-def patch_stream_finish_reason(source_root: Path, upstream_tag: str) -> None:
-    """Apply the audited terminal cause reported by the streaming bridge."""
+def apply_audited_stream_patch(
+    source_root: Path, upstream_tag: str, sources: dict[str, tuple[str, str]],
+    patch_path: str, name: str,
+) -> None:
     if not active_source_carries(upstream_tag):
         return
-    sources = FINISH_REASON_SOURCES
     digests = {
-        name: source_sha256((source_root / name).read_bytes())
-        for name in sources
+        source: source_sha256((source_root / source).read_bytes())
+        for source in sources
     }
-    if all(digests[name] == post for name, (_, post) in sources.items()):
+    if all(digests[source] == post for source, (_, post) in sources.items()):
         return
-    if any(digests[name] != pre for name, (pre, _) in sources.items()):
+    if any(digests[source] != pre for source, (pre, _) in sources.items()):
         raise RuntimeError(
-            "Decode or conversation source changed; requalify the stream "
-            "finish-reason patch")
-    patch_file = REPO_ROOT / FINISH_REASON_PATCH_PATH
-    apply_source_patch(source_root, patch_file, ignore_space_change=True)
-    for name, (_, post) in sources.items():
-        if source_sha256((source_root / name).read_bytes()) != post:
-            raise RuntimeError(
-                "Stream finish-reason patch postimage mismatch; requalify")
-    print("Applied audited stream finish-reason patch", flush=True)
+            f"Decode or conversation source changed; requalify the {name} patch")
+    apply_source_patch(source_root, REPO_ROOT / patch_path, ignore_space_change=True)
+    for source, (_, post) in sources.items():
+        if source_sha256((source_root / source).read_bytes()) != post:
+            raise RuntimeError(f"The {name} patch postimage mismatch; requalify")
+    print(f"Applied audited {name} patch", flush=True)
+
+
+def patch_stream_finish_reason(source_root: Path, upstream_tag: str) -> None:
+    """Apply the audited terminal cause reported by the streaming bridge."""
+    apply_audited_stream_patch(
+        source_root, upstream_tag, FINISH_REASON_SOURCES,
+        FINISH_REASON_PATCH_PATH, "stream finish-reason")
+
+
+def patch_stream_usage(source_root: Path, upstream_tag: str) -> None:
+    """Apply the audited per-turn token usage read by the bridge (#91)."""
+    apply_audited_stream_patch(
+        source_root, upstream_tag, USAGE_SOURCES, USAGE_PATCH_PATH, "stream usage")
 
 
 def xnnpack_postimages() -> dict[str, str]:
@@ -503,6 +519,7 @@ def build_runtime(
         patch_android_automatic_gpu(source_root, upstream_tag)
     patch_asr_untimed_overlap(source_root, upstream_tag)
     patch_stream_finish_reason(source_root, upstream_tag)
+    patch_stream_usage(source_root, upstream_tag)
     if platform == "android":
         apply_npu_placement(source_root, upstream_tag)
         patch_upstream_workspace(source_root, patch_litert_carries=True, patch_npu=True)
@@ -559,7 +576,7 @@ def build_runtime(
         "--define=litert_lm_c_api_v1=true",
         "--define=litert_lm_in_process_litert=true",
     ]
-    options.append(FINISH_REASON_DEFINE)
+    options.extend((FINISH_REASON_DEFINE, USAGE_DEFINE))
     if platform == "macos":
         options.append(f"--macos_minimum_os={MACOS_MINIMUM_OS}")
     if platform == "ios":

@@ -48,6 +48,7 @@ struct LiteRtLmStreamChunk {
   const char *error;
   bool final;
   int reason;
+  const LiteRtLmNativeUsage *usage;
 };
 #if defined(LITERT_LM_C_API_V1)
 int litert_lm_stream_chunk_get_text(const LiteRtLmStreamChunk *c, const char **out) {
@@ -78,6 +79,16 @@ int litert_lm_native_stream_chunk_get_finish_reason(const LiteRtLmStreamChunk *c
   return c->reason;
 }
 #endif
+#if defined(LITERT_LM_USAGE_API)
+LiteRtLmNativeUsage litert_lm_native_stream_chunk_usage(const LiteRtLmStreamChunk *c) {
+  return *c->usage;
+}
+LiteRtLmNativeUsage litert_lm_native_conversation_usage(
+    const struct LiteRtLmConversation *conversation) {
+  (void)conversation;
+  abort();
+}
+#endif
 #endif
 
 static unsigned callbacks;
@@ -87,6 +98,11 @@ static int expected_failure;
 static const char *expected_text;
 static const char *expected_error;
 static int expected_reason;
+static int32_t expected_usage;
+#if defined(LITERT_LM_STREAM_CHUNK_API)
+static const LiteRtLmNativeUsage reported_usage = {
+    sizeof(LiteRtLmNativeUsage), LITERT_LM_NATIVE_USAGE_FLAG_AVAILABLE, 7, 3, -1};
+#endif
 
 static void capture(void *data, char *text, bool final, char *error) {
   assert(data == &callbacks);
@@ -95,6 +111,11 @@ static void capture(void *data, char *text, bool final, char *error) {
   assert(final == expected_final);
   assert(stream_proxy_has_allocation_failure(proxy) == expected_failure);
   assert(stream_proxy_get_finish_reason(proxy) == expected_reason);
+  // A failed text or error copy does not hide the turn's usage.
+  LiteRtLmNativeUsage usage = {sizeof(LiteRtLmNativeUsage), 0, 0, 0, 0};
+  assert(stream_proxy_get_usage(proxy, &usage) == expected_usage);
+  assert(usage.prompt_tokens == (expected_usage ? 7 : -1));
+  assert(usage.completion_tokens == (expected_usage ? 3 : -1));
   assert((text == NULL) == (expected_text == NULL));
   assert((error == NULL) == (expected_error == NULL));
   if (text != NULL) {
@@ -119,8 +140,11 @@ static void deliver(stream_proxy_upstream_callback_t callback,
   expected_reason = 0;
 #endif
   expected_final = final;
+#if defined(LITERT_LM_USAGE_API)
+  expected_usage |= final;
+#endif
 #if defined(LITERT_LM_STREAM_CHUNK_API)
-  const LiteRtLmStreamChunk chunk = {text, error, final, 1};
+  const LiteRtLmStreamChunk chunk = {text, error, final, 1, &reported_usage};
   callback(proxy, &chunk);
 #else
   callback(proxy, (char *)text, final, (char *)error);
@@ -142,6 +166,7 @@ int main(void) {
       assert(proxy != NULL && callback != NULL);
       assert(stream_proxy_has_allocation_failure(proxy) == 0);
       callbacks = finals = 0;
+      expected_usage = 0;
       fail_mask = mask;
       expected_failure = mask != 0;
       expected_text = (mask & 1) ? NULL : "payload";

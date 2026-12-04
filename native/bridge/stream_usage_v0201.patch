@@ -1,0 +1,446 @@
+diff --git a/c/c_api_internal.h b/c/c_api_internal.h
+index 2cadd62..dc71476 100644
+--- a/c/c_api_internal.h
++++ b/c/c_api_internal.h
+@@ -71,8 +71,10 @@ void SetExecutorCacheDirs(
+ inline void EmitStreamChunk(LiteRtLmStreamCallback callback,
+                             void* callback_data, const char* text,
+                             bool is_final, const char* error_msg,
+-                            int finish_reason = 0) {
+-  LiteRtLmStreamChunk chunk{text, is_final, error_msg, finish_reason};
++                            int finish_reason = 0,
++                            const LiteRtLmNativeUsage* native_usage = nullptr) {
++  LiteRtLmStreamChunk chunk{text, is_final, error_msg, finish_reason,
++                            native_usage};
+   callback(callback_data, &chunk);
+ }
+ 
+diff --git a/c/conversation.cc b/c/conversation.cc
+index eaeada6..1e90231 100644
+--- a/c/conversation.cc
++++ b/c/conversation.cc
+@@ -85,16 +85,20 @@ CreateConversationCallback(LiteRtLmStreamCallback callback, void* user_data,
+           conversation](absl::StatusOr<litert::lm::Message> message) {
+     if (!message.ok()) {
+       std::string error_str = message.status().ToString();
++      const LiteRtLmNativeUsage usage = conversation->GetLastNativeUsage();
+       EmitStreamChunk(callback, user_data, /*text=*/nullptr, /*is_final=*/true,
+                       error_str.c_str(), absl::IsCancelled(message.status())
+                                              ? kFinishReasonCancelled
+-                                             : kFinishReasonError);
++                                             : kFinishReasonError,
++                      &usage);
+       return;
+     }
+     if (message->empty()) {  // End of stream marker
++      const LiteRtLmNativeUsage usage = conversation->GetLastNativeUsage();
+       EmitStreamChunk(callback, user_data, /*text=*/nullptr, /*is_final=*/true,
+                       /*error_msg=*/nullptr,
+-                      ToFinishReason(conversation->GetLastDecodeStopReason()));
++                      ToFinishReason(conversation->GetLastDecodeStopReason()),
++                      &usage);
+     } else {
+       std::string json_str = message->dump();
+       EmitStreamChunk(callback, user_data, json_str.c_str(), /*is_final=*/false,
+@@ -725,6 +729,8 @@ LiteRtLmStatusCode litert_lm_conversation_send_message(
+   if (!IsValidConversation(conversation)) {
+     return kLiteRtLmStatusInvalidArgument;
+   }
++  conversation->conversation->SetLastNativeUsage(
++      litert_lm_native::usage::Unavailable());
+   LITERT_LM_C_RETURN_IF_NULL(message_json);
+   LITERT_LM_C_ASSIGN_OR_RETURN(nlohmann::json json_message,
+                                ParseMessageJson(message_json));
+@@ -763,6 +769,8 @@ LiteRtLmStatusCode litert_lm_conversation_send_message_stream(
+   if (!IsValidConversation(conversation)) {
+     return kLiteRtLmStatusInvalidArgument;
+   }
++  conversation->conversation->SetLastNativeUsage(
++      litert_lm_native::usage::Unavailable());
+   LITERT_LM_C_RETURN_IF_NULL(message_json);
+   LITERT_LM_C_RETURN_IF_NULL(callback);
+   LITERT_LM_C_ASSIGN_OR_RETURN(nlohmann::json json_message,
+@@ -785,6 +793,22 @@ int litert_lm_native_stream_chunk_get_finish_reason(
+   return chunk == nullptr ? kFinishReasonUnknown : chunk->finish_reason;
+ }
+ 
++// Not part of the upstream C API: the litert-lm-native bridge validates the
++// caller's struct and exports these.
++LiteRtLmNativeUsage litert_lm_native_stream_chunk_usage(
++    const LiteRtLmStreamChunk* chunk) {
++  return chunk == nullptr || chunk->native_usage == nullptr
++             ? litert_lm_native::usage::Unavailable()
++             : *chunk->native_usage;
++}
++
++LiteRtLmNativeUsage litert_lm_native_conversation_usage(
++    const LiteRtLmConversation* conversation) {
++  return IsValidConversation(conversation)
++             ? conversation->conversation->GetLastNativeUsage()
++             : litert_lm_native::usage::Unavailable();
++}
++
+ LiteRtLmStatusCode litert_lm_conversation_render_message_to_string(
+     LiteRtLmConversation* conversation, const char* message_json,
+     const char** out_text) {
+diff --git a/c/engine_internal.h b/c/engine_internal.h
+index 2966aa5..f3dfe50 100644
+--- a/c/engine_internal.h
++++ b/c/engine_internal.h
+@@ -44,12 +44,17 @@ struct LiteRtLmSamplerParams {
+   int32_t seed;
+ };
+ 
++struct LiteRtLmNativeUsage;
++
+ struct LiteRtLmStreamChunk {
+   const char* text = nullptr;
+   bool is_final = false;
+   const char* error_msg = nullptr;
+   // litert-lm-native finish-reason wire value; 0 when not reported.
+   int finish_reason = 0;
++  // litert-lm-native turn usage on a conversation's final chunk; null when
++  // not reported. Valid only during the callback.
++  const LiteRtLmNativeUsage* native_usage = nullptr;
+ };
+ 
+ struct LiteRtLmRepetitionPenaltyConfig {
+diff --git a/runtime/conversation/BUILD b/runtime/conversation/BUILD
+index ebd45eb..897eb4a 100644
+--- a/runtime/conversation/BUILD
++++ b/runtime/conversation/BUILD
+@@ -172,6 +172,7 @@ cc_library(
+         "//runtime/proto:llm_model_type_cc_proto",
+         "//runtime/util:litert_status_util",
+         "//runtime/util:model_type_utils",
++        "//bridge:usage_observation",
+     ],
+ )
+ 
+@@ -245,6 +246,7 @@ cc_library(
+         "//runtime/proto:llm_model_type_cc_proto",
+         "//runtime/util:litert_status_util",
+         "//runtime/util:model_type_utils",
++        "//bridge:usage_observation",
+     ],
+ )
+ 
+diff --git a/runtime/conversation/conversation.cc b/runtime/conversation/conversation.cc
+index 79d8309..edaaed8 100644
+--- a/runtime/conversation/conversation.cc
++++ b/runtime/conversation/conversation.cc
+@@ -13,6 +13,7 @@
+ // limitations under the License.
+ 
+ #include "runtime/conversation/conversation.h"
++#include "bridge/usage_observation.h"
+ 
+ #include <memory>
+ #include <optional>
+@@ -767,6 +768,18 @@ absl::Status Conversation::SendMessageAsync(
+     const Message& message,
+     absl::AnyInvocable<void(absl::StatusOr<Message>)> user_callback,
+     OptionalArgs optional_args) {
++  SetLastNativeUsage(litert_lm_native::usage::Unavailable());
++  auto usage_turn = std::make_shared<litert_lm_native::usage::Turn>();
++  user_callback = [this, usage_turn, cb = std::move(user_callback)](
++                      absl::StatusOr<Message> message) mutable {
++    if (!message.ok() || message->is_null()) {
++      // An error can leave a prefill or decode step partly counted.
++      SetLastNativeUsage(message.ok() || absl::IsCancelled(message.status())
++                             ? usage_turn->Finalize()
++                             : litert_lm_native::usage::Unavailable());
++    }
++    cb(std::move(message));
++  };
+   last_decode_stop_reason_.store(DecodeStopReason::kUnspecified);
+   if (!message.is_object()) {
+     return absl::InvalidArgumentError("Message must be a JSON object.");
+@@ -1018,11 +1031,13 @@ absl::Status Conversation::SendMessageAsync(
+     return absl::OkStatus();
+   }
+ 
++  litert_lm_native::usage::Scope<std::shared_ptr<litert_lm_native::usage::Turn>>
++      usage_scheduling(litert_lm_native::usage::scheduling, usage_turn);
+   ABSL_ASSIGN_OR_RETURN(
+       auto prefill_task_controller,
+       session_->RunPrefillAsync(
+           session_inputs,
+-          [this, callback = internal_callback, decode_config,
++          [this, usage_turn, callback = internal_callback, decode_config,
+            open_channel_name = std::move(open_channel_name), task_group_id,
+            remove_turn_from_history = std::move(remove_turn_from_history)](
+               absl::StatusOr<Responses> responses) mutable {
+@@ -1066,11 +1081,14 @@ absl::Status Conversation::SendMessageAsync(
+               }
+ 
+               // Run decode.
+-              auto decode_task_controller = session_->RunDecodeAsync(
+-                  [callback](absl::StatusOr<Responses> responses) {
+-                    (*callback)(responses);
+-                  },
+-                  decode_config);
++              auto decode_task_controller = litert_lm_native::usage::Schedule(
++                  usage_turn, [&] {
++                    return session_->RunDecodeAsync(
++                        [callback](absl::StatusOr<Responses> responses) {
++                          (*callback)(responses);
++                        },
++                        decode_config);
++                  });
+               // If RunDecodeAsync returns a task controller, it means the
+               // decode task was scheduled successfully. Add the controller
+               // to our map if a task_group_id was provided, so it can be
+diff --git a/runtime/conversation/conversation.h b/runtime/conversation/conversation.h
+index d9f13ac..3606657 100644
+--- a/runtime/conversation/conversation.h
++++ b/runtime/conversation/conversation.h
+@@ -48,6 +48,7 @@
+ #include "runtime/engine/engine_settings.h"
+ #include "runtime/engine/io_types.h"
+ #include "runtime/util/status_macros.h"
++#include "bridge/usage_observation.h"
+ 
+ namespace litert::lm {
+ 
+@@ -665,6 +666,18 @@ class Conversation {
+     return last_decode_stop_reason_.load();
+   }
+ 
++  // Returns the token usage of the latest SendMessage or SendMessageAsync
++  // turn. It is set before the turn's final user callback and is unavailable
++  // until then.
++  LiteRtLmNativeUsage GetLastNativeUsage() const {
++    absl::MutexLock lock(native_usage_mutex_);
++    return last_native_usage_;
++  }
++  void SetLastNativeUsage(const LiteRtLmNativeUsage& usage) {
++    absl::MutexLock lock(native_usage_mutex_);
++    last_native_usage_ = usage;
++  }
++
+   // Returns the number of tokens the given messages would consume if added
+   // to the conversation, including template tokens and media (vision/audio)
+   // soft tokens. This does not mutate the conversation or the KV cache.
+@@ -870,6 +883,10 @@ class Conversation {
+   std::atomic<DecodeStopReason> last_decode_stop_reason_{
+       DecodeStopReason::kUnspecified};
+ 
++  mutable absl::Mutex native_usage_mutex_;
++  LiteRtLmNativeUsage last_native_usage_ ABSL_GUARDED_BY(native_usage_mutex_) =
++      litert_lm_native::usage::Unavailable();
++
+   // Mutex for task_controllers_.
+   mutable absl::Mutex task_controllers_mutex_;
+   // Map of task group id to task controllers.
+diff --git a/runtime/core/BUILD b/runtime/core/BUILD
+index 54381b4..b3296cf 100644
+--- a/runtime/core/BUILD
++++ b/runtime/core/BUILD
+@@ -612,6 +612,7 @@ cc_library(
+         "//support/tokenizer",
+         "//support/tokenizer:buffered_streaming_detokenizer",
+         "@litert//tflite/types:half",
++        "//bridge:usage_observation",
+     ],
+ )
+ 
+diff --git a/runtime/core/tasks.cc b/runtime/core/tasks.cc
+index 5ca67a4..857f908 100644
+--- a/runtime/core/tasks.cc
++++ b/runtime/core/tasks.cc
+@@ -13,6 +13,7 @@
+ // limitations under the License.
+ 
+ #include "runtime/core/tasks.h"
++#include "bridge/usage_observation.h"
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -399,6 +400,10 @@ class DecodeOneStep {
+ 
+       ABSL_ASSIGN_OR_RETURN(auto tokens_to_feed,
+                             stop_token_filter_.ProcessStep(step_tokens));
++      auto* usage = litert_lm_native::usage::executing;
++      if (usage != nullptr) {
++        usage->Sampled();
++      }
+ 
+       ABSL_ASSIGN_OR_RETURN(auto released_outputs,
+                             detokenizer_.ProcessStep(tokens_to_feed));
+@@ -420,6 +425,9 @@ class DecodeOneStep {
+       is_first_step_ = false;
+       ABSL_ASSIGN_OR_RETURN(bool all_done, stop_token_detector_.AllDone());
+       if (all_done) {
++        if (usage != nullptr) {
++          usage->Stopped(stop_token_detector_.GetStepsBeforeStopTokens()[0]);
++        }
+         // A multi-token step (e.g. a speculative decoding round) can emit
+         // tokens after the one that completes the stop sequence. Roll back
+         // only those, so that the executor ends up as after single-token
+@@ -717,6 +725,9 @@ absl::StatusOr<Responses> Prefill(
+     ABSL_RETURN_IF_ERROR(benchmark_info->TimePrefillTurnStart());
+   }
+   ABSL_RETURN_IF_ERROR(executor.Prefill(inputs, params));
++  if (auto* usage = litert_lm_native::usage::executing) {
++    usage->Prefilled(num_token_ids);
++  }
+   if (benchmark_info.has_value()) {
+     ABSL_RETURN_IF_ERROR(benchmark_info->TimePrefillTurnEnd(num_token_ids));
+     // Unlike TryGetMaxNumTokens(), don't fall back to a default value: report
+@@ -795,6 +806,13 @@ absl::StatusOr<Responses> Decode(
+         benchmark_info->GetBenchmarkParams().num_decode_tokens();
+     ABSL_RETURN_IF_ERROR(benchmark_info->TimeDecodeTurnStart());
+   }
++  // Usage counts a single candidate's output; a benchmark decode also runs
++  // past stop tokens.
++  if (auto* usage = litert_lm_native::usage::executing;
++      usage != nullptr &&
++      (num_output_candidates != 1 || benchmark_decode_token_count > 0)) {
++    usage->MarkUnavailable();
++  }
+ 
+   // The final decoded texts for each candidate.
+   std::vector<std::string> final_texts(num_output_candidates);
+diff --git a/runtime/framework/resource_management/BUILD b/runtime/framework/resource_management/BUILD
+index a94ec71..6c51bc5 100644
+--- a/runtime/framework/resource_management/BUILD
++++ b/runtime/framework/resource_management/BUILD
+@@ -92,6 +92,7 @@ THREADED_EXECUTION_MANAGER_COMMON_DEPS = [
+     "//runtime/util:litert_status_util",
+     "//runtime/util:runtime_debugger",
+     "//runtime/util:tensor_buffer_util",
++    "//bridge:usage_observation",
+ ]
+ 
+ cc_library(
+@@ -154,6 +155,7 @@ SERIAL_EXECUTION_MANAGER_COMMON_DEPS = [
+     "//runtime/util:litert_status_util",
+     "//runtime/util:runtime_debugger",
+     "//runtime/util:tensor_buffer_util",
++    "//bridge:usage_observation",
+ ]
+ 
+ cc_library(
+diff --git a/runtime/framework/resource_management/serial_execution_manager.cc b/runtime/framework/resource_management/serial_execution_manager.cc
+index 62e59f6..78f7340 100644
+--- a/runtime/framework/resource_management/serial_execution_manager.cc
++++ b/runtime/framework/resource_management/serial_execution_manager.cc
+@@ -13,6 +13,7 @@
+ // limitations under the License.
+ 
+ #include "runtime/framework/resource_management/serial_execution_manager.h"
++#include "bridge/usage_observation.h"
+ 
+ #include <atomic>
+ #include <deque>
+@@ -770,11 +771,12 @@ absl::Status SerialExecutionManager::AddPrefillTask(
+     absl::flat_hash_set<TaskId> dep_tasks,
+     std::shared_ptr<std::atomic<bool>> absl_nonnull cancelled,
+     absl::AnyInvocable<void(absl::StatusOr<Responses>)> callback) {
++  litert_lm_native::usage::AddingTask usage;
+   if (callback == nullptr) {
+     callback = [](absl::StatusOr<Responses>) {};
+   }
+ 
+-  auto task = [this, task_id, session_id,
++  auto task = [this, task_id, session_id, usage_turn = usage.turn,
+                inputs = std::move(inputs)]() mutable {
+     auto task_info_or = StartTask(task_id);
+     if (!task_info_or.ok()) {
+@@ -847,6 +849,8 @@ absl::Status SerialExecutionManager::AddPrefillTask(
+       runtime_debugger_->SetActiveDebugSession(session_id);
+     }
+ 
++    litert_lm_native::usage::Scope<litert_lm_native::usage::Turn*> usage_scope(
++        litert_lm_native::usage::executing, usage_turn.get());
+     auto responses =
+         Tasks::Prefill(*llm_executor.value(), *executor_inputs,
+                        /*wait_for_completion=*/true,
+@@ -897,6 +901,7 @@ absl::Status SerialExecutionManager::AddDecodeTask(
+     int max_output_tokens, std::optional<int> thinking_token_budget,
+     std::vector<int> thinking_start_token_ids,
+     std::vector<int> thinking_end_token_ids, std::vector<int> draft_token_ids) {
++  litert_lm_native::usage::AddingTask usage;
+   if (callback == nullptr) {
+     callback = [](absl::StatusOr<Responses>) {};
+   }
+@@ -911,7 +916,7 @@ absl::Status SerialExecutionManager::AddDecodeTask(
+     };
+   }
+ 
+-  auto task = [this, task_id, session_id,
++  auto task = [this, task_id, session_id, usage_turn = usage.turn,
+                repetition_penalty_config = std::move(repetition_penalty_config),
+                no_repeat_ngram_config = std::move(no_repeat_ngram_config),
+                suppress_tokens_config = std::move(suppress_tokens_config),
+@@ -965,6 +970,8 @@ absl::Status SerialExecutionManager::AddDecodeTask(
+       runtime_debugger_->SetActiveDebugSession(session_id);
+     }
+ 
++    litert_lm_native::usage::Scope<litert_lm_native::usage::Turn*> usage_scope(
++        litert_lm_native::usage::executing, usage_turn.get());
+     auto responses = Tasks::Decode(
+         *llm_executor.value(), *tokenizer_, *session_info->stop_token_detector,
+         num_output_candidates, session_info->benchmark_info, optional_sampler,
+diff --git a/runtime/framework/resource_management/threaded_execution_manager.cc b/runtime/framework/resource_management/threaded_execution_manager.cc
+index 1b95674..af98097 100644
+--- a/runtime/framework/resource_management/threaded_execution_manager.cc
++++ b/runtime/framework/resource_management/threaded_execution_manager.cc
+@@ -13,6 +13,7 @@
+ // limitations under the License.
+ 
+ #include "runtime/framework/resource_management/threaded_execution_manager.h"
++#include "bridge/usage_observation.h"
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -975,11 +976,12 @@ absl::Status ThreadedExecutionManager::AddPrefillTask(
+     absl::flat_hash_set<TaskId> dep_tasks,
+     std::shared_ptr<std::atomic<bool>> absl_nonnull cancelled,
+     absl::AnyInvocable<void(absl::StatusOr<Responses>)> callback) {
++  litert_lm_native::usage::AddingTask usage;
+   if (callback == nullptr) {
+     callback = [](absl::StatusOr<Responses> responses) {};
+   }
+ 
+-  auto task = [this, task_id, session_id,
++  auto task = [this, task_id, session_id, usage_turn = usage.turn,
+                inputs = std::move(inputs)]() mutable -> void {
+     auto task_info = StartTask(task_id);
+     if (!task_info.ok()) {
+@@ -1072,6 +1074,8 @@ absl::Status ThreadedExecutionManager::AddPrefillTask(
+       runtime_debugger_->SetActiveDebugSession(session_id);
+     }
+ 
++    litert_lm_native::usage::Scope<litert_lm_native::usage::Turn*> usage_scope(
++        litert_lm_native::usage::executing, usage_turn.get());
+     auto responses =
+         Tasks::Prefill(*llm_executor.value(), *executor_inputs,
+                        /*wait_for_completion=*/true,
+@@ -1124,6 +1128,7 @@ absl::Status ThreadedExecutionManager::AddDecodeTask(
+     int max_output_tokens, std::optional<int> thinking_token_budget,
+     std::vector<int> thinking_start_token_ids,
+     std::vector<int> thinking_end_token_ids, std::vector<int> draft_token_ids) {
++  litert_lm_native::usage::AddingTask usage;
+   if (callback == nullptr) {
+     callback = [](absl::StatusOr<Responses> responses) {};
+   }
+@@ -1138,7 +1143,7 @@ absl::Status ThreadedExecutionManager::AddDecodeTask(
+     };
+   }
+ 
+-  auto task = [this, task_id, session_id,
++  auto task = [this, task_id, session_id, usage_turn = usage.turn,
+                repetition_penalty_config = std::move(repetition_penalty_config),
+                no_repeat_ngram_config = std::move(no_repeat_ngram_config),
+                suppress_tokens_config = std::move(suppress_tokens_config),
+@@ -1206,6 +1211,8 @@ absl::Status ThreadedExecutionManager::AddDecodeTask(
+       runtime_debugger_->SetActiveDebugSession(session_id);
+     }
+ 
++    litert_lm_native::usage::Scope<litert_lm_native::usage::Turn*> usage_scope(
++        litert_lm_native::usage::executing, usage_turn.get());
+     auto responses = Tasks::Decode(
+         *llm_executor.value(), *tokenizer_, *session_info->stop_token_detector,
+         num_output_candidates, session_info->benchmark_info, optional_sampler,
