@@ -168,8 +168,18 @@ def uses_stream_chunk_api(upstream_tag: str) -> bool:
     return stream_proxy_callback_abi_version(upstream_tag) == 2
 
 
+ASR_BRIDGE_FIRST_BASELINE = (0, 16, 0)
+ASR_BRIDGE_LAST_QUALIFIED_BASELINE = (0, 20, 1)
+
+
 def has_asr_bridge(upstream_tag: str) -> bool:
-    return is_at_least(upstream_tag, (0, 16, 0))
+    """The ASR bridge is built against upstream internals, so a newer baseline needs requalification."""
+    parsed = _version_tuple(upstream_tag)
+    if parsed is None or parsed < ASR_BRIDGE_FIRST_BASELINE:
+        return False
+    if parsed <= ASR_BRIDGE_LAST_QUALIFIED_BASELINE:
+        return True
+    raise RuntimeError(f"LiteRT-LM ASR bridge has no qualification decision for {upstream_tag}")
 
 
 def has_omni_asr_engine(upstream_tag: str) -> bool:
