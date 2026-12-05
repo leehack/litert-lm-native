@@ -164,7 +164,7 @@ class StreamProxyCallbackAbiTest(unittest.TestCase):
                         "patch_asr_untimed_overlap", "patch_android_automatic_gpu",
                         "patch_stream_finish_reason", "patch_stream_usage",
                         "patch_huggingface_token_bytes",
-                        "apply_npu_placement", "patch_upstream_workspace",
+                        "apply_npu_placement", "apply_npu_resolved_settings", "patch_upstream_workspace",
                         "apply_android_gpu_safety", "patch_windows_engine_fd",
                         "verify_upstream_fst_gate", "verify_carried_dependency_pins",
                         "fetch_audited_archives",

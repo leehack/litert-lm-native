@@ -9,16 +9,20 @@
 
 namespace npu = litert_lm_native::npu;
 
+static_assert(sizeof(LiteRtLmNativeNpuResolvedSettings) == 32,
+              "resolved NPU settings ABI v1 is 32 bytes");
+
 struct LiteRtLmNativeNpuTurn {
   std::shared_ptr<npu::Turn> state;
 };
 
 int32_t litert_lm_native_npu_abi_version(void) { return 1; }
 
-LiteRtLmStatusCode
-litert_lm_native_npu_preflight(const LiteRtLmEngineSettings *settings,
-                               LiteRtLmEngine **engine, int32_t *compatibility,
-                               int32_t *settlement) {
+static LiteRtLmStatusCode Preflight(const LiteRtLmEngineSettings *settings,
+                                    LiteRtLmEngine **engine,
+                                    int32_t *compatibility,
+                                    int32_t *settlement,
+                                    npu::Compilation &observation) {
   if (engine)
     *engine = nullptr;
   if (compatibility)
@@ -33,7 +37,6 @@ litert_lm_native_npu_preflight(const LiteRtLmEngineSettings *settings,
           litert::lm::Backend::NPU) {
     return kLiteRtLmStatusInvalidArgument;
   }
-  npu::Compilation observation;
   npu::Scope scope(npu::creating_engine, &observation);
   auto status = litert_lm_engine_create(settings, engine);
   if (status != kLiteRtLmStatusOk) {
@@ -47,9 +50,45 @@ litert_lm_native_npu_preflight(const LiteRtLmEngineSettings *settings,
   *settlement = observation.settlement;
   return status;
 #else
+  (void)observation;
   *compatibility = kNpuUnavailable;
   return kLiteRtLmStatusUnimplemented;
 #endif
+}
+
+LiteRtLmStatusCode
+litert_lm_native_npu_preflight(const LiteRtLmEngineSettings *settings,
+                               LiteRtLmEngine **engine, int32_t *compatibility,
+                               int32_t *settlement) {
+  npu::Compilation observation;
+  return Preflight(settings, engine, compatibility, settlement, observation);
+}
+
+int32_t litert_lm_native_npu_resolved_settings_abi_version(void) { return 1; }
+
+uint32_t litert_lm_native_npu_resolved_settings_struct_size(void) {
+  return sizeof(LiteRtLmNativeNpuResolvedSettings);
+}
+
+LiteRtLmStatusCode litert_lm_native_npu_preflight_with_settings(
+    const LiteRtLmEngineSettings *settings, LiteRtLmEngine **engine,
+    int32_t *compatibility, int32_t *settlement,
+    LiteRtLmNativeNpuResolvedSettings *out_settings) {
+  if (!out_settings || out_settings->struct_size != sizeof(*out_settings)) {
+    if (engine)
+      *engine = nullptr;
+    if (compatibility)
+      *compatibility = kNpuCompatibilityUnknown;
+    if (settlement)
+      *settlement = kNpuSettlementUnknown;
+    return kLiteRtLmStatusInvalidArgument;
+  }
+  npu::Compilation observation;
+  auto status =
+      Preflight(settings, engine, compatibility, settlement, observation);
+  *out_settings = observation.resolved_settings;
+  out_settings->struct_size = sizeof(*out_settings);
+  return status;
 }
 
 LiteRtLmNativeNpuTurn *litert_lm_native_npu_turn_create(void) {

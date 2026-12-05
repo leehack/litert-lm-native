@@ -61,3 +61,33 @@ CPU-only turn. Serialize the read with handle deletion.
 Continue to check the terminal result from `litert_lm_native_npu_turn_read`.
 Placement ABI 1 still reports `pending` during data callbacks and settles
 before the final callback.
+
+## Optional resolved NPU settings ABI v1
+
+Probe for `litert_lm_native_npu_resolved_settings_abi_version`,
+`litert_lm_native_npu_resolved_settings_struct_size` and
+`litert_lm_native_npu_preflight_with_settings`. Use them only when the version
+returns 1 and the size returns 32. The struct and bit values are in
+[`npu_resolved_settings_values.h`](../native/bridge/npu_resolved_settings_values.h).
+
+`litert_lm_native_npu_preflight_with_settings` behaves like
+`litert_lm_native_npu_preflight` and also reports how the executor resolved
+its handwritten NPU options ([#136](https://github.com/leehack/litert-lm-native/issues/136)).
+Set `struct_size` to 32 first. A NULL report or another size returns invalid
+argument and leaves the report untouched. Otherwise every field is rewritten,
+including when engine creation fails after resolution; `flags` 0 means nothing
+was resolved. Other platforms return unimplemented with `flags` 0.
+
+| Field | Meaning |
+| --- | --- |
+| `flags` | Bit 0 available; 1 generic compiler-plugin path (no `TF_LITE_AUX`, handwritten options do not apply); 2 the model has executor metadata; 3 it has `LlmNpuExecutorMetadata`; 4 ringbuffer KV cache; 5 the ringbuffer forced handwritten cache updates the options did not request |
+| `metadata_present_mask`, `metadata_value_mask` | Options `LlmNpuExecutorMetadata` sets, and their values |
+| `explicit_override_mask`, `explicit_value_mask` | Options the engine settings set; these take precedence over metadata |
+| `resolved_mask` | Options the executor uses; unset options resolve to false |
+
+Option bits: 0 NEON greedy sampling, 1 handwritten masking, 2 handwritten KV
+cache update, 3 handwritten per-layer embeddings, 4 non-greedy sampling.
+
+The runtime keeps upstream defaults and logs a warning when a model has no
+`LlmNpuExecutorMetadata`. Resolved settings describe executor configuration,
+not hardware placement; use the placement results above for that.

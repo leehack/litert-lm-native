@@ -32,7 +32,11 @@ cc_library(
 
 cc_library(
     name = "npu_observation",
-    hdrs = ["npu_observation.h", "npu_placement_values.h"],
+    hdrs = [
+        "npu_observation.h",
+        "npu_placement_values.h",
+        "npu_resolved_settings_values.h",
+    ],
 )
 
 cc_library(

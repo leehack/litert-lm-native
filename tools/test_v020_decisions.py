@@ -63,7 +63,7 @@ class V020DecisionsTest(unittest.TestCase):
             "xnnpack-pf32-sme2", "xnnpack-pqs8-qc4w-sme2",
             "huggingface-token-bytes",
             "android-automatic-gpu", "litert-xnnpack-fresh-cache", "npu-placement-observation",
-            "stream-usage",
+            "stream-usage", "npu-resolved-settings",
         })
         self.assertEqual(len({(r["id"], r["source"]) for r in records}), len(records))
         by_id = {r["id"]: r for r in records}

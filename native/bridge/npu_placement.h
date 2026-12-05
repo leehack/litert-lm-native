@@ -3,6 +3,7 @@
 
 #include "bridge/litert_lm_bridge.h"
 #include "bridge/npu_placement_values.h"
+#include "bridge/npu_resolved_settings_values.h"
 #include "c/conversation.h"
 
 #ifdef __cplusplus
@@ -19,6 +20,24 @@ LITERT_LM_BRIDGE_EXPORT int32_t litert_lm_native_npu_abi_version(void);
 LITERT_LM_BRIDGE_EXPORT LiteRtLmStatusCode litert_lm_native_npu_preflight(
     const LiteRtLmEngineSettings *settings, LiteRtLmEngine **engine,
     int32_t *compatibility, int32_t *settlement);
+
+// Version of the resolved NPU settings report (npu_resolved_settings_values.h).
+// 0, or a missing export, means the report is unsupported.
+LITERT_LM_BRIDGE_EXPORT int32_t
+litert_lm_native_npu_resolved_settings_abi_version(void);
+LITERT_LM_BRIDGE_EXPORT uint32_t
+litert_lm_native_npu_resolved_settings_struct_size(void);
+
+// Same as litert_lm_native_npu_preflight, and also reports how the executor
+// resolved its NPU options. A NULL out_settings, or one whose struct_size is
+// not sizeof(LiteRtLmNativeNpuResolvedSettings), fails with
+// kLiteRtLmStatusInvalidArgument and is left untouched. Otherwise every other
+// field is written, also when engine creation fails after resolution.
+LITERT_LM_BRIDGE_EXPORT LiteRtLmStatusCode
+litert_lm_native_npu_preflight_with_settings(
+    const LiteRtLmEngineSettings *settings, LiteRtLmEngine **engine,
+    int32_t *compatibility, int32_t *settlement,
+    LiteRtLmNativeNpuResolvedSettings *out_settings);
 
 // Each handle observes exactly one send. It may outlive its engine.
 LITERT_LM_BRIDGE_EXPORT LiteRtLmNativeNpuTurn *

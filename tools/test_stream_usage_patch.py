@@ -155,12 +155,15 @@ class StreamUsagePatchTest(unittest.TestCase):
                                   side_effect=lambda *_: order.append("usage")) as apply, \
                      patch.object(build_upstream_runtime, "apply_npu_placement",
                                   side_effect=lambda *_: order.append("npu")), \
+                     patch.object(build_upstream_runtime, "apply_npu_resolved_settings",
+                                  side_effect=lambda *_: order.append("npu settings")), \
                      patch.object(build_upstream_runtime, "bazel_command", return_value=["bazel"]), \
                      patch.object(build_upstream_runtime, "run", side_effect=RuntimeError("captured build")) as run:
                     with self.assertRaisesRegex(RuntimeError, "captured build"):
                         build_upstream_runtime.build_runtime(root, platform, arch, "v0.20.1", "3")
                 apply.assert_called_once_with(root, "v0.20.1")
-                self.assertEqual(order, ["finish", "usage", "npu"][:3 if platform == "android" else 2])
+                self.assertEqual(order, ["finish", "usage", "npu", "npu settings"][
+                    :4 if platform == "android" else 2])
                 self.assertIn(BAZEL_DEFINE, run.call_args.args[0])
 
     def test_patch_fails_closed_on_unaudited_source(self) -> None:

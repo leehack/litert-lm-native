@@ -1,0 +1,298 @@
+diff --git a/runtime/executor/BUILD b/runtime/executor/BUILD
+index 6d3bf97..8203786 100644
+--- a/runtime/executor/BUILD
++++ b/runtime/executor/BUILD
+@@ -608,48 +608,49 @@ cc_library(
+     hdrs = ["llm_processed_context.h"],
+     deps = [
+         ":llm_executor_io_types",
+         ":llm_executor_processed_tokens",
+         ":state_interface",
+     ],
+ )
+ 
+ cc_library(
+     name = "llm_litert_compiled_model_executor_factory",
+     srcs = ["llm_litert_compiled_model_executor_factory.cc"],
+     hdrs = ["llm_litert_compiled_model_executor_factory.h"],
+     defines = select({
+         "//build_config:disable_npu_backend": ["LITERT_DISABLE_NPU"],
+         "//conditions:default": [],
+     }) + select({
+         "//conditions:default": [],
+     }),
+     deps = [
+         ":executor_settings_base",
+         ":litert_compiled_model_executor_utils",
+         ":llm_executor",
+         ":llm_executor_settings",
+         ":llm_litert_compiled_model_executor",
++        "//bridge:npu_observation",
+         "@com_google_absl//absl/algorithm:container",
+         "@com_google_absl//absl/log:absl_log",
+         "@com_google_absl//absl/status",
+         "@com_google_absl//absl/status:status_macros",
+         "@com_google_absl//absl/status:statusor",
+         "@com_google_absl//absl/strings",
+         "@com_google_absl//absl/strings:string_view",
+         "@litert//litert/cc:litert_compiled_model",
+         "@litert//litert/cc:litert_environment",
+         "@litert//litert/cc:litert_macros",
+         "@litert//litert/cc:litert_model",
+         "@litert//litert/cc:litert_model_types",
+         "@litert//litert/cc:litert_ranked_tensor_type",
+         "//runtime/components:model_resources",
+         "//runtime/components/embedding_lookup:embedding_lookup_manager",
+         "//runtime/proto:executor_metadata_cc_proto",
+         "//runtime/proto:llm_metadata_cc_proto",
+         "//runtime/util:litert_status_util",
+     ] + select({
+         "//build_config:disable_npu_backend": [],
+         "//conditions:default": [":llm_litert_npu_compiled_model_executor"],
+     }) + select({
+         "//conditions:default": [],
+     }),
+diff --git a/runtime/executor/llm_litert_compiled_model_executor_factory.cc b/runtime/executor/llm_litert_compiled_model_executor_factory.cc
+index 00a39a2..a0a5b2a 100644
+--- a/runtime/executor/llm_litert_compiled_model_executor_factory.cc
++++ b/runtime/executor/llm_litert_compiled_model_executor_factory.cc
+@@ -7,48 +7,49 @@
+ //      http://www.apache.org/licenses/LICENSE-2.0
+ //
+ // Unless required by applicable law or agreed to in writing, software
+ // distributed under the License is distributed on an "AS IS" BASIS,
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
+ 
+ #include "runtime/executor/llm_litert_compiled_model_executor_factory.h"
+ 
+ #include <algorithm>
+ #include <memory>
+ #include <optional>
+ #include <string>
+ #include <utility>
+ 
+ #include "absl/algorithm/container.h"  // from @com_google_absl
+ #include "absl/log/absl_log.h"  // from @com_google_absl
+ #include "absl/status/status.h"  // from @com_google_absl
+ #include "absl/status/status_macros.h"  // from @com_google_absl
+ #include "absl/status/statusor.h"  // from @com_google_absl
+ #include "absl/strings/match.h"  // from @com_google_absl
+ #include "absl/strings/str_cat.h"  // from @com_google_absl
+ #include "absl/strings/string_view.h"  // from @com_google_absl
++#include "bridge/npu_observation.h"
+ #include "litert/cc/litert_compiled_model.h"  // from @litert
+ #include "litert/cc/litert_environment.h"  // from @litert
+ #include "litert/cc/litert_macros.h"  // from @litert
+ #include "litert/cc/litert_model.h"  // from @litert
+ #include "litert/cc/litert_model_types.h"  // from @litert
+ #include "litert/cc/litert_ranked_tensor_type.h"  // from @litert
+ #include "runtime/components/embedding_lookup/embedding_lookup_manager.h"
+ #include "runtime/components/model_resources.h"
+ #include "runtime/executor/executor_settings_base.h"
+ #include "runtime/executor/litert_compiled_model_executor_utils.h"
+ #include "runtime/executor/llm_executor.h"
+ #include "runtime/executor/llm_executor_settings.h"
+ #include "runtime/executor/llm_litert_compiled_model_executor.h"
+ #include "runtime/proto/executor_metadata.pb.h"
+ #include "runtime/proto/llm_metadata.pb.h"
+ #include "runtime/util/status_macros.h"
+ 
+ #if !defined(LITERT_DISABLE_NPU)
+ #include "runtime/executor/llm_litert_npu_compiled_model_executor.h"
+ #endif  // !defined(LITERT_DISABLE_NPU)
+ 
+ namespace litert::lm {
+ namespace {
+ 
+@@ -280,48 +281,49 @@ CreateCpuOrGpuLlmLiteRtCompiledModelExecutor(
+             std::move(embedding_lookup), std::move(per_layer_embedding_lookup),
+             std::move(compiled_mtp_drafter_model)));
+   }
+ 
+   return executor;
+ }
+ 
+ absl::StatusOr<std::unique_ptr<LlmExecutor>>
+ CreateNpuLlmLiteRtCompiledModelExecutor(LlmExecutorSettings executor_settings,
+                                         Environment& lrt_env,
+                                         ModelResources& resources) {
+ #if defined(LITERT_DISABLE_NPU)
+   return absl::InvalidArgumentError("Only CPU and GPU backends are supported.");
+ #else
+   auto aux_model_buffer =
+       resources.GetTFLiteModelBuffer(proto::LlmMetadata::TF_LITE_AUX);
+   if (!aux_model_buffer.ok() || aux_model_buffer->empty()) {
+     ABSL_LOG(WARNING)
+         << "NPU backend requested, but TF_LITE_AUX is not packaged in the "
+            "model. Using the generic LiteRT compiler-plugin path.";
+     ABSL_ASSIGN_OR_RETURN(auto npu_settings,
+                      executor_settings.MutableBackendConfig<NpuConfig>());
+     npu_settings.use_generic_litert_compiler_plugin = true;
+     executor_settings.SetBackendConfig(npu_settings);
++    litert_lm_native::npu::ResolvedSettingsRecorder().GenericPluginPath();
+     return CreateCpuOrGpuLlmLiteRtCompiledModelExecutor(executor_settings,
+                                                         lrt_env, resources);
+   }
+   return LlmLiteRtNpuCompiledModelExecutor::Create(executor_settings, resources,
+                                                    lrt_env);
+ #endif  // defined(LITERT_DISABLE_NPU)
+ }
+ 
+ }  // namespace
+ 
+ absl::StatusOr<std::unique_ptr<LlmExecutor>>
+ CreateLlmLiteRtCompiledModelExecutor(LlmExecutorSettings executor_settings,
+                                      Environment& lrt_env,
+                                      ModelResources& resources) {
+   Backend backend = executor_settings.GetBackend();
+   switch (backend) {
+     case Backend::CPU:
+     case Backend::GPU:
+       return CreateCpuOrGpuLlmLiteRtCompiledModelExecutor(executor_settings,
+                                                           lrt_env, resources);
+     case Backend::NPU:
+       return CreateNpuLlmLiteRtCompiledModelExecutor(executor_settings, lrt_env,
+                                                      resources);
+     default:
+diff --git a/runtime/executor/llm_litert_npu_compiled_model_executor.cc b/runtime/executor/llm_litert_npu_compiled_model_executor.cc
+index 9cbcf44..435f655 100644
+--- a/runtime/executor/llm_litert_npu_compiled_model_executor.cc
++++ b/runtime/executor/llm_litert_npu_compiled_model_executor.cc
+@@ -3281,62 +3281,79 @@ absl::Status LlmLiteRtNpuCompiledModelExecutor::ResizeAuxiliaryMaskInputs(
+           group.verify_aux_signatures.mask)) {
+     LITERT_RETURN_IF_ERROR(NpuDynamismHelper::ResizeDynamicMaskInputs(
+         npu_auxiliary_compiled_model, group.verify_aux_signatures.mask,
+         context_size));
+   }
+   return absl::OkStatus();
+ }
+ 
+ // static
+ absl::StatusOr<std::unique_ptr<LlmLiteRtNpuCompiledModelExecutor>>
+ LlmLiteRtNpuCompiledModelExecutor::Create(
+     const LlmExecutorSettings& executor_settings, ModelResources& resources,
+     Environment& env) {
+   if (auto* probe = litert_lm_native::npu::creating_engine) {
+     auto available = env.GetAvailableAccelerators();
+     if (available) {
+       const bool registered =
+           std::find(available->begin(), available->end(),
+                     litert::HwAccelerators::kNpu) != available->end();
+       probe->creation_failure =
+           registered ? kNpuCompatibilityUnknown : kNpuUnavailable;
+     }
+   }
+   LlmExecutorSettings mutable_settings = executor_settings;
++  litert_lm_native::npu::ResolvedSettingsRecorder resolved_settings;
++  if (auto configured = mutable_settings.GetBackendConfig<NpuConfig>();
++      configured.ok()) {
++    resolved_settings.Configured(
++        litert_lm_native::npu::ConfiguredOptions(*configured));
++  }
+ 
++  bool has_npu_executor_metadata = false;
+   auto executor_metadata_status = resources.GetExecutorMetadata();
+   if (executor_metadata_status.ok() && *executor_metadata_status != nullptr) {
+     const auto* executor_metadata = *executor_metadata_status;
++    resolved_settings.ExecutorMetadata();
+     if (executor_metadata->has_llm_npu_executor_metadata()) {
++      has_npu_executor_metadata = true;
++      resolved_settings.NpuMetadata(litert_lm_native::npu::MetadataOptions(
++          executor_metadata->llm_npu_executor_metadata()));
+       // Failing to apply model metadata is not fatal: fall back to the user
+       // settings / runtime defaults, as before NPU metadata existed.
+       if (absl::Status status = mutable_settings.ResolveNpuSettings(
+               executor_metadata->llm_npu_executor_metadata());
+           !status.ok()) {
+         ABSL_LOG(WARNING) << "Ignoring NPU executor metadata: " << status;
+       }
+     }
+   }
++  if (!has_npu_executor_metadata) {
++    ABSL_LOG(WARNING)
++        << "The model has no LlmNpuExecutorMetadata. Handwritten NPU options "
++           "the engine settings leave unset resolve to false; a ringbuffer KV "
++           "cache still uses handwritten updates.";
++  }
+ 
+   bool enable_npu_debug_logging = false;
+   auto npu_config_status = mutable_settings.GetBackendConfig<NpuConfig>();
+   if (npu_config_status.ok()) {
+     enable_npu_debug_logging = npu_config_status->enable_npu_debug_logging;
+     ABSL_LOG_IF(INFO, enable_npu_debug_logging)
+         << "Resolved NPU Settings:\n"
+         << "  enable_neon_for_npu_greedy_sampling: "
+         << npu_config_status->enable_neon_for_npu_greedy_sampling.value_or(
+                false)
+         << "\n"
+         << "  use_hw_masking_for_npu: "
+         << npu_config_status->use_hw_masking_for_npu.value_or(false) << "\n"
+         << "  use_hw_cache_update_for_npu: "
+         << npu_config_status->use_hw_cache_update_for_npu.value_or(false)
+         << "\n"
+         << "  use_hw_ple_for_npu: "
+         << npu_config_status->use_hw_ple_for_npu.value_or(false) << "\n"
+         << "  enable_npu_non_greedy_sampling: "
+         << npu_config_status->enable_npu_non_greedy_sampling.value_or(false);
+   }
+ 
+   const proto::LlmMetadata* llm_metadata = nullptr;
+   if (auto metadata_status = resources.GetLlmMetadata(); metadata_status.ok()) {
+@@ -3529,48 +3546,55 @@ LlmLiteRtNpuCompiledModelExecutor::Create(
+ 
+   MaskUpdateMethod mask_update_method = MaskUpdateMethod::kModel;
+   // Models with a ringbuffer must use the handwritten KV cache update path
+   // because they do not use dynamic_update_slice and reuse the same KV cache
+   // buffers on model input and output.
+   KVCacheUpdateMethod cache_update_method =
+       context_groups[0].layout.uses_ringbuffer ? KVCacheUpdateMethod::kWH
+                                                : KVCacheUpdateMethod::kModel;
+   if (npu_config_status.ok()) {
+     if (npu_config_status->use_hw_masking_for_npu.value_or(false)) {
+       mask_update_method = MaskUpdateMethod::kWH;
+     }
+     if (context_groups[0].layout.uses_ringbuffer) {
+       if (npu_config_status->use_hw_cache_update_for_npu.has_value() &&
+           !*npu_config_status->use_hw_cache_update_for_npu) {
+         ABSL_LOG(WARNING)
+             << "Overriding use_hw_cache_update_for_npu=false to true because "
+                "models with a ringbuffer require handwritten KV cache updates.";
+       }
+       cache_update_method = KVCacheUpdateMethod::kWH;
+     } else if (npu_config_status->use_hw_cache_update_for_npu.value_or(false)) {
+       cache_update_method = KVCacheUpdateMethod::kWH;
+     }
+   }
++  resolved_settings.Resolved(
++      npu_config_status.ok()
++          ? litert_lm_native::npu::ConfiguredOptions(*npu_config_status)
++          : litert_lm_native::npu::NpuOptions{},
++      context_groups[0].layout.uses_ringbuffer,
++      mask_update_method == MaskUpdateMethod::kWH,
++      cache_update_method == KVCacheUpdateMethod::kWH);
+ 
+   // We create the auxiliary components and start out with the smallest context
+   // size.
+   const auto& first_prefill_sigs = context_groups[0].prefill_signatures;
+   const auto& first_decode_aux_sigs = context_groups[0].decode_aux_signatures;
+   const auto& first_verify_aux_sigs = context_groups[0].verify_aux_signatures;
+   auto& first_prefill_in =
+       context_groups[0].text_decoder_inference_context.prefill_input_buffers;
+   auto& first_decode_in =
+       context_groups[0].text_decoder_inference_context.decode_input_buffers;
+   auto& first_verify_in =
+       context_groups[0].text_decoder_inference_context.verify_input_buffers;
+ 
+   if (is_dynamic_model) {
+     LITERT_RETURN_IF_ERROR(ResizeAuxiliaryMaskInputs(
+         npu_auxiliary_context.npu_auxiliary_compiled_model, context_groups[0],
+         resolved_context_size));
+   }
+ 
+   LITERT_ASSIGN_OR_RETURN(
+       auto main_mask,
+       NpuMask::Create(mask_update_method,
+                       &npu_auxiliary_context.npu_auxiliary_compiled_model,
+                       first_prefill_sigs.mask, first_decode_aux_sigs.mask,
