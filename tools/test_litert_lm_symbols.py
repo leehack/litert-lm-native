@@ -41,6 +41,15 @@ class LiteRtLmSymbolsTest(unittest.TestCase):
         self.assertFalse(has_asr_bridge("v0.15.0-native.3"))
         self.assertTrue(has_asr_bridge("v0.16.0"))
 
+    def test_asr_bridge_fails_closed_after_the_last_qualified_baseline(self) -> None:
+        for tag in ("v0.16.0", "v0.19.1", "v0.20.0-2", "v0.20.1", "v0.20.1-1"):
+            self.assertTrue(has_asr_bridge(tag), tag)
+        for tag in ("v0.20.2", "v0.21.0", "v99.0.0"):
+            with self.subTest(tag), self.assertRaisesRegex(RuntimeError, tag):
+                has_asr_bridge(tag)
+            with self.subTest(tag), self.assertRaises(RuntimeError):
+                required_bridge_symbols(tag)
+
     def test_every_bridge_export_is_required(self) -> None:
         bridge = (Path(__file__).resolve().parents[1]
                   / "native/bridge/litert_lm_bridge.c").read_text(encoding="utf-8")
