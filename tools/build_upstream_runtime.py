@@ -45,6 +45,11 @@ from litert_source_pins import (
     UPSTREAM_LITERT_PATCH,
     UPSTREAM_LITERT_PATCH_SHA256,
 )
+from litert_opencl_device_record_patch import (
+    FORMAT as OPENCL_DEVICE_RECORD_FORMAT,
+    PATCH_PATH as OPENCL_DEVICE_RECORD_PATCH_PATH,
+    SOURCES as OPENCL_DEVICE_RECORD_SOURCES,
+)
 from litert_xnnpack_fresh_cache_patch import (
     PATCH_PATH as FRESH_CACHE_PATCH_PATH,
     SOURCES as FRESH_CACHE_SOURCES,
@@ -258,7 +263,8 @@ def verify_xnnpack_postimages(source_root: Path) -> None:
 def verify_litert_carry_postimages(source_root: Path, *, npu: bool = False) -> None:
     """Fails unless Bazel used the audited LiteRT sources."""
     repository = (source_root / "bazel-out").resolve().parents[2] / "external" / "litert"
-    carried_sources = FRESH_CACHE_SOURCES | (NPU_SOURCES if npu else {})
+    carried_sources = FRESH_CACHE_SOURCES | (
+        NPU_SOURCES | OPENCL_DEVICE_RECORD_SOURCES if npu else {})
     postimages = LITERT_UPSTREAM_POSTIMAGES | {
         name: postimage for name, (_, postimage) in carried_sources.items()
     }
@@ -354,6 +360,7 @@ def litert_patch_list(*, npu: bool = False) -> str:
     patches = [upstream, f"@//bridge:{Path(FRESH_CACHE_PATCH_PATH).name}"]
     if npu:
         patches.append(f"@//bridge:{Path(NPU_PATCH).name}")
+        patches.append(f"@//bridge:{Path(OPENCL_DEVICE_RECORD_PATCH_PATH).name}")
     return "[" + ", ".join(f'"{label}"' for label in patches) + "],"
 
 
@@ -934,6 +941,16 @@ def validate_android_gpu_environment_teardown(output: Path, platform: str) -> No
     print(f"Validated WebGPU teardown ordering in {output}", flush=True)
 
 
+def validate_android_opencl_device_record(output: Path, platform: str, upstream_tag: str) -> None:
+    if platform != "android" or not active_source_carries(upstream_tag):
+        return
+    if OPENCL_DEVICE_RECORD_FORMAT not in output.read_bytes():
+        raise RuntimeError(
+            f"{output} lacks the OpenCL device record format; llamadart#2864 "
+            "reads the device identity from it")
+    print(f"Validated OpenCL device record in {output}", flush=True)
+
+
 def validate_runtime(output: Path, platform: str, upstream_tag: str) -> None:
     validate_exported_symbols(output, upstream_tag)
     validate_in_process_litert_linkage(output, platform, upstream_tag)
@@ -941,6 +958,7 @@ def validate_runtime(output: Path, platform: str, upstream_tag: str) -> None:
     validate_android_protobuf_isolation(output, platform, upstream_tag)
     validate_android_gpu_samplers(output, platform, upstream_tag)
     validate_android_gpu_environment_teardown(output, platform)
+    validate_android_opencl_device_record(output, platform, upstream_tag)
 
 
 def require_source_build(compatibility_tag: str) -> None:

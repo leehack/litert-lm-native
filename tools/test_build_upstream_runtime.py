@@ -140,6 +140,19 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "#120"):
                     build_upstream_runtime.validate_runtime(output, "android", "v0.19.1")
 
+    def test_android_v0201_build_requires_the_opencl_device_record(self) -> None:
+        record = build_upstream_runtime.OPENCL_DEVICE_RECORD_FORMAT
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "libLiteRtLm.so"
+            output.write_bytes(b"[%s:%d] " + record + b"\0")
+            build_upstream_runtime.validate_android_opencl_device_record(output, "android", "v0.20.1")
+            output.write_bytes(b"[%s:%d] Created default OpenCL device.\0")
+            with self.assertRaisesRegex(RuntimeError, "lacks the OpenCL device record"):
+                build_upstream_runtime.validate_android_opencl_device_record(output, "android", "v0.20.1")
+            for platform, tag in (("linux", "v0.20.1"), ("android", "v0.20.0"), ("android", "v0.19.1")):
+                with self.subTest(platform=platform, tag=tag):
+                    build_upstream_runtime.validate_android_opencl_device_record(output, platform, tag)
+
     def test_in_process_litert_define_matches_bazel_config_setting(self) -> None:
         bazel = (build_upstream_runtime.REPO_ROOT / "native/bridge/BUILD.bazel").read_text()
         setting = re.search(
@@ -265,7 +278,8 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             self.assertIn(
                 'patches = ["@//third_party/litert:litert.patch", '
                 '"@//bridge:litert_xnnpack_fresh_cache_v020.patch", '
-                '"@//bridge:npu_placement_litert_v020.patch"],', text,
+                '"@//bridge:npu_placement_litert_v020.patch", '
+                '"@//bridge:litert_opencl_device_record_v0201.patch"],', text,
             )
             self.assertEqual(upstream_patch.read_bytes(), NORMALIZED_PATCH)
             for replacement in ('    patches = [],',
@@ -646,7 +660,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             (source_root / "bazel-out").symlink_to(exec_root / "bazel-out", target_is_directory=True)
             sources = {}
             files = []
-            for name in (build_upstream_runtime.LITERT_UPSTREAM_POSTIMAGES | build_upstream_runtime.FRESH_CACHE_SOURCES | build_upstream_runtime.NPU_SOURCES):
+            for name in (build_upstream_runtime.LITERT_UPSTREAM_POSTIMAGES | build_upstream_runtime.FRESH_CACHE_SOURCES | build_upstream_runtime.NPU_SOURCES | build_upstream_runtime.OPENCL_DEVICE_RECORD_SOURCES):
                 postimage = name.encode() + b"\n"
                 sources[name] = ("", build_upstream_runtime.source_sha256(postimage))
                 file = output_base / "external" / "litert" / name
@@ -659,6 +673,8 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 LITERT_UPSTREAM_POSTIMAGES={name: sources[name][1] for name in build_upstream_runtime.LITERT_UPSTREAM_POSTIMAGES},
                 NPU_SOURCES={name: sources[name] for name in build_upstream_runtime.NPU_SOURCES},
                 FRESH_CACHE_SOURCES={name: sources[name] for name in build_upstream_runtime.FRESH_CACHE_SOURCES},
+                OPENCL_DEVICE_RECORD_SOURCES={
+                    name: sources[name] for name in build_upstream_runtime.OPENCL_DEVICE_RECORD_SOURCES},
             ):
                 build_upstream_runtime.verify_litert_carry_postimages(source_root, npu=True)
                 for file in files:

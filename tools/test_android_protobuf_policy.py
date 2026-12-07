@@ -219,6 +219,7 @@ namespace unrelated { int cpp_plugin_helper() { return 17; } }
                              patch.object(builder, 'download_upstream', return_value=root), \
                              patch.object(builder, 'build_runtime', return_value=output), \
                              patch.object(builder, 'validate_android_gpu_environment_teardown'), \
+                             patch.object(builder, 'validate_android_opencl_device_record'), \
                              patch.object(builder, 'stage_runtime') as stage, \
                              patch.object(builder, 'stage_runtime_dependencies'), \
                              patch.object(builder, 'stage_runtime_overrides'), \

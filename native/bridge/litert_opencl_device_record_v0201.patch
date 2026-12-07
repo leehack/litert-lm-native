@@ -1,0 +1,40 @@
+diff --git a/litert/runtime/gpu_environment.cc b/litert/runtime/gpu_environment.cc
+index f532d94..b4ee5da 100644
+--- a/litert/runtime/gpu_environment.cc
++++ b/litert/runtime/gpu_environment.cc
+@@ -262,6 +262,27 @@ Expected<void> GpuEnvironment::InitializeDefaultEglEnvironment() {
+ #endif  // LITERT_HAS_OPENGL_SUPPORT
+ 
+ #if LITERT_HAS_OPENCL_SUPPORT
++namespace {
++
++const char* OpenClDeviceTypeName(cl_device_type type) {
++  if (type & CL_DEVICE_TYPE_GPU) return "GPU";
++  if (type & CL_DEVICE_TYPE_CPU) return "CPU";
++  if (type & CL_DEVICE_TYPE_ACCELERATOR) return "ACCELERATOR";
++  if (type & CL_DEVICE_TYPE_CUSTOM) return "CUSTOM";
++  return "OTHER";
++}
++
++void LogOpenClDevice(const ::ml_drift::cl::CLDevice& device) {
++  const auto& info = device.GetInfo().opencl_info;
++  const cl_device_type type = ::ml_drift::cl::GetDeviceInfo<cl_device_type>(
++      device.id(), CL_DEVICE_TYPE);
++  LITERT_LOG(LITERT_INFO, "OpenCL device: name=%s, vendor=%s, type=%s",
++             info.device_name.c_str(), info.vendor_name.c_str(),
++             OpenClDeviceTypeName(type));
++}
++
++}  // namespace
++
+ Expected<void> GpuEnvironment::InitializeOpenClDeviceLocked() {
+   const bool has_user_device = HasUserOpenClDevice(options_);
+   const bool user_device_mismatch =
+@@ -301,6 +322,7 @@ Expected<void> GpuEnvironment::InitializeOpenClDeviceLocked() {
+         << "Failed to create default OpenCL device";
+     LITERT_LOG(LITERT_INFO, "Created default OpenCL device.");
+   }
++  LogOpenClDevice(device_);
+   properties_.is_opencl_available = true;
+ 
+   // Set up OpenCL properties.

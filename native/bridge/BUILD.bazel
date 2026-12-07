@@ -67,6 +67,7 @@ cc_library(
 exports_files([
     "npu_placement_litert_v020.patch",
     "asr_untimed_overlap_v019.patch",
+    "litert_opencl_device_record_v0201.patch",
     "litert_xnnpack_fresh_cache_v020.patch",
     "windows_ml_drift_vulkan_version_v0201.patch",
     "xnnpack_pf32_sme2.patch",
