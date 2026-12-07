@@ -329,8 +329,8 @@ executor took from the model metadata, the engine settings or the defaults.
 The engine slot ABI lets a consumer own an engine whose creation may outlive
 the code that started it. Probe for all six `litert_lm_native_engine_slot_*`
 exports in [the C header](native/bridge/engine_slot.h) and require
-`litert_lm_native_engine_slot_abi_version() == 1`. Exported by every v0.19+
-runtime; earlier binaries lack it, so keep creating engines directly.
+`litert_lm_native_engine_slot_abi_version() == 1`. Exported from v0.20.1-2;
+earlier binaries lack it, so keep creating engines directly.
 `litert_lm_native_engine_slot_create()` returns a slot, and
 `litert_lm_native_engine_slot_create_engine(slot, settings)` runs
 `litert_lm_engine_create` on the calling thread and keeps the engine in the
