@@ -59,6 +59,15 @@ NPU_RESOLVED_SETTINGS_SYMBOLS = [
     b"litert_lm_native_npu_preflight_with_settings",
 ]
 
+ENGINE_SLOT_SYMBOLS = [
+    b"litert_lm_native_engine_slot_abi_version",
+    b"litert_lm_native_engine_slot_create",
+    b"litert_lm_native_engine_slot_create_engine",
+    b"litert_lm_native_engine_slot_engine",
+    b"litert_lm_native_engine_slot_release",
+    b"litert_lm_native_engine_slot_forget",
+]
+
 BRIDGE_SYMBOLS = [
     b"stream_proxy_callback_abi_version",
     b"stream_proxy_load_global",
@@ -232,6 +241,8 @@ def required_bridge_symbols(upstream_tag: str) -> list[bytes]:
         symbols.extend(NPU_PLACEMENT_SYMBOLS)
         symbols.extend(NPU_TURN_PROGRESS_SYMBOLS)
         symbols.extend(NPU_RESOLVED_SETTINGS_SYMBOLS)
+    if uses_c_api_v1(upstream_tag):
+        symbols.extend(ENGINE_SLOT_SYMBOLS)
     if has_asr_bridge(upstream_tag):
         symbols.extend(V0_16_ASR_BRIDGE_SYMBOLS)
     return symbols

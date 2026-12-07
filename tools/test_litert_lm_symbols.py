@@ -6,6 +6,7 @@ from pathlib import Path
 
 from litert_lm_symbols import (
     BRIDGE_SYMBOLS,
+    ENGINE_SLOT_SYMBOLS,
     V0_15_C_API_SYMBOLS,
     V0_16_ASR_BRIDGE_SYMBOLS,
     has_asr_bridge,
@@ -78,6 +79,25 @@ class LiteRtLmSymbolsTest(unittest.TestCase):
         }
         self.assertTrue(progress.issubset(required_bridge_symbols("v0.20.0")))
         self.assertTrue(progress.isdisjoint(required_bridge_symbols("v0.19.1")))
+
+    def test_engine_slot_exports_are_required_for_c_api_v1_runtimes(self) -> None:
+        slot = set(ENGINE_SLOT_SYMBOLS)
+        self.assertEqual(len(slot), 6)
+        for tag in ("v0.19.0", "v0.20.1", "v0.20.1-2"):
+            self.assertTrue(slot.issubset(required_bridge_symbols(tag)), tag)
+        for tag in ("v0.18.1", "v0.17.1"):
+            self.assertTrue(slot.isdisjoint(required_bridge_symbols(tag)), tag)
+
+    def test_engine_slot_exports_match_the_header_and_source(self) -> None:
+        native = Path(__file__).resolve().parents[1] / "native/bridge"
+        names = {symbol.decode() for symbol in ENGINE_SLOT_SYMBOLS}
+        header = (native / "engine_slot.h").read_text(encoding="utf-8")
+        source = (native / "engine_slot.cc").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(
+            r"LITERT_LM_BRIDGE_EXPORT[^;(]*?\b(litert_lm_native_engine_slot_\w+)\(",
+            header, re.DOTALL)), names)
+        for name in names:
+            self.assertRegex(source, rf"\b{name}\(")
 
 
 if __name__ == "__main__":

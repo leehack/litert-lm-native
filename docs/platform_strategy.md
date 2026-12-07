@@ -44,6 +44,14 @@ with the carried v0.18.0/v0.18.1 finish-reason patch also report why a conversat
 stream ended; consumers probe `stream_proxy_finish_reason_abi_version`. From
 v0.20.1, `litert_lm_native_usage_abi_version` reports per-turn token counts.
 
+v0.19+ runtimes also export the `litert_lm_native_engine_slot_*` ABI (version 1).
+A consumer that creates engines off its main thread uses it to publish the engine
+into a native slot before the create returns. Releasing the slot's owner reference
+from a finalizer then deletes the engine even when every isolate or thread that
+started the create is already gone, which a plain `litert_lm_engine_create` out
+pointer cannot guarantee before the process exits (#150). See
+[the README](../README.md) for the contract.
+
 `litert_lm_native_in_process_litert_abi_version()` reports how the runtime
 reaches LiteRT:
 
