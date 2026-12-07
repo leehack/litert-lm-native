@@ -63,7 +63,7 @@ class V020DecisionsTest(unittest.TestCase):
             "xnnpack-pf32-sme2", "xnnpack-pqs8-qc4w-sme2",
             "huggingface-token-bytes",
             "android-automatic-gpu", "litert-xnnpack-fresh-cache", "npu-placement-observation",
-            "stream-usage", "npu-resolved-settings",
+            "stream-usage", "npu-resolved-settings", "litert-opencl-device-record",
         })
         self.assertEqual(len({(r["id"], r["source"]) for r in records}), len(records))
         by_id = {r["id"]: r for r in records}
@@ -77,6 +77,9 @@ class V020DecisionsTest(unittest.TestCase):
             by_id["asr-untimed-overlap"]["path"], "native/bridge/asr_untimed_overlap_v019.patch",
         )
         self.assertEqual(by_id["stream-usage"]["path"], "native/bridge/stream_usage_v0201.patch")
+        self.assertEqual(
+            by_id["litert-opencl-device-record"]["path"],
+            "native/bridge/litert_opencl_device_record_v0201.patch")
         self.assertEqual(XNNPACK_COMMIT, "d89ef6669a14db203b3b7935b1b3862cb63fb6df")
         self.assertEqual(prebuilt_overrides("v0.19.1"), ())
         with self.assertRaisesRegex(RuntimeError, "no explicit decision"):

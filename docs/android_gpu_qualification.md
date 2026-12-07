@@ -187,3 +187,23 @@ The S24 failure is tracked in [issue #51](https://github.com/leehack/litert-lm-n
 It remains an unsupported device/model row; keep the runtime failure explicit
 and do not call the v0.17 control a pass. Missing minimum-iOS execution evidence
 remains a qualification limit. Hosted CPU checks do not close these gaps.
+
+## OpenCL device record (v0.20.1-1)
+
+`v0.20.x` Android runtimes use OpenCL whenever the device has a GPU-type
+OpenCL device, and LiteRT logs only `Created default OpenCL device.` about it.
+The `litert-opencl-device-record` carry
+(`native/bridge/litert_opencl_device_record_v0201.patch`, [#148](https://github.com/leehack/litert-lm-native/issues/148))
+adds one info record, once per `GpuEnvironment` OpenCL device creation, under
+logcat tag `litert`:
+
+```
+OpenCL device: name=<CL_DEVICE_NAME>, vendor=<CL_DEVICE_VENDOR>, type=<GPU|CPU|ACCELERATOR|CUSTOM|OTHER>
+```
+
+The device is the one LiteRT created, so the record names the hardware the
+delegate runs on; it is not per-request execution proof. The record is Android
+only (`LITERT_HAS_OPENCL_SUPPORT`), and `build_upstream_runtime.py` fails an
+Android `v0.20.1` build whose `libLiteRtLm.so` lacks the format string.
+Consumers must treat `type` other than `GPU` and software or CPU names as
+non-hardware.
