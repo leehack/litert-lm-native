@@ -14,6 +14,14 @@ from release_version_policy import parse_release_tag, parse_upstream, validate_p
 from validate_runtime_artifacts import OFFICIAL_APPLE_RUNTIME_ARCHIVES
 
 
+QUALIFIED_UPSTREAM_TAG_MOVES: dict[tuple[str, str], str] = {
+    (
+        "v0.20.1",
+        "12e5b6543934ee7a8707dbf8b8093dd232ce52d9",
+    ): "e88157cd09316fbc8d55956c9e46a05c61c31f42",
+}
+
+
 def fetch_json(url: str) -> dict[str, Any]:
     return fetch_json_with_retries(url, headers=request_headers(url))
 
@@ -85,7 +93,15 @@ def evaluate_release(
             baseline_release_tag=baseline_release_tag,
             preparation_release_tag=None,
         )
-    if candidate_version == baseline_version and candidate_commit != baseline_commit:
+    qualified_tag_move = (
+        allow_same_commit
+        and QUALIFIED_UPSTREAM_TAG_MOVES.get((candidate_tag, baseline_commit)) == candidate_commit
+    )
+    if (
+        candidate_version == baseline_version
+        and candidate_commit != baseline_commit
+        and not qualified_tag_move
+    ):
         return _decision(
             candidate_tag=candidate_tag,
             candidate_commit=candidate_commit,
@@ -103,8 +119,8 @@ def evaluate_release(
         )
 
     preparation_release_tag = candidate_tag
-    same_commit_rebuild = candidate_commit == baseline_commit and allow_same_commit
-    if same_commit_rebuild:
+    same_line_rebuild = (candidate_commit == baseline_commit or qualified_tag_move) and allow_same_commit
+    if same_line_rebuild:
         if release_tag is None:
             return _decision(
                 candidate_tag=candidate_tag,
@@ -114,7 +130,7 @@ def evaluate_release(
                 should_prepare=False,
                 reason="exact_rebuild_tag_required",
                 message=(
-                    f"Skip {candidate_tag}: a same-commit rebuild requires an exact "
+                    f"Skip {candidate_tag}: a rebuild requires an exact "
                     "non-colliding native rebuild tag."
                 ),
                 missing_assets=missing_assets,
@@ -128,7 +144,7 @@ def evaluate_release(
         )
         identity = validate_pair(upstream, release_tag)
         if identity.kind != "rebuild":
-            raise ValueError("same-commit preparation requires a native rebuild tag")
+            raise ValueError("explicit rebuild preparation requires a native rebuild tag")
         preparation_release_tag = release_tag
 
     if candidate_commit == baseline_commit and not allow_same_commit:

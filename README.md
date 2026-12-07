@@ -222,7 +222,7 @@ target, upstream commit and build-script hash. A miss builds from scratch.
 Pull requests do not save Bazel caches. Native release builds populate them.
 
 Pull-request qualification targets upstream `v0.20.1` at
-`12e5b6543934ee7a8707dbf8b8093dd232ce52d9`. Consumers must admit C API
+`e88157cd09316fbc8d55956c9e46a05c61c31f42`. Consumers must admit C API
 `1.1.0` before loading the candidate. See the [v0.20.1 qualification and carry
 decisions](docs/v0201_qualification.md). Android C API 1.x source builds
 keep bundled protobuf private to the runtime link. See the

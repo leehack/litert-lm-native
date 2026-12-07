@@ -9,7 +9,6 @@
 /tools/fixtures/source_patches_v0200.json @leehack
 /tools/litert_source_pins.py @leehack
 /tools/windows_ml_drift_patch.py @leehack
-/native/bridge/windows_ml_drift_vulkan_version_v0201.patch @leehack
 /tools/stream_usage_patch.py @leehack
 /native/bridge/stream_usage_v0201.patch @leehack
 /tools/litert_lm_usage_smoke.py @leehack
