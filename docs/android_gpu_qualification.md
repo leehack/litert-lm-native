@@ -207,3 +207,17 @@ only (`LITERT_HAS_OPENCL_SUPPORT`), and `build_upstream_runtime.py` fails an
 Android `v0.20.1` build whose `libLiteRtLm.so` lacks the format string.
 Consumers must treat `type` other than `GPU` and software or CPU names as
 non-hardware.
+
+Device check (2026-12-06, DDP, `chat-litert-gpu` from llamadart `f5a1b394` with the
+CI-built `libLiteRtLm.so` of this carry swapped into the otherwise published
+`v0.20.1` APK, staged Qwen3-0.6B): both sessions passed, logcat tag `litert`,
+one record per engine load (three loads each), immediately after
+`Created OpenCL device from provided device id and platform id.`
+
+| Device | Record |
+| --- | --- |
+| Pixel 9 Pro (`caiman-35`) | `OpenCL device: name=Mali-G715 r0p0, vendor=ARM, type=GPU` |
+| Galaxy S24 (`e1q-36`) | `OpenCL device: name=QUALCOMM Adreno(TM) 750, vendor=QUALCOMM, type=GPU` |
+
+`CL_DEVICE_NAME` is logged as the driver reports it, so Mali names carry a
+revision suffix.
