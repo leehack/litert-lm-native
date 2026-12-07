@@ -20,16 +20,39 @@
 
 namespace litert_lm_native {
 namespace {
+constexpr char kQwen35Int8Sha[] =
+    "684d4d34adf7176eb47f6026ff65c33d42584737254e5524a8d1ad62edc21b98";
+constexpr uint32_t kMaliG715Vendor = 0x13B5;
+constexpr uint32_t kMaliG715Device = 0xB8A20000;
+
+#if defined(__ANDROID__) || defined(LITERT_LM_GPU_SAFETY_TEST)
 constexpr char kFixtureSha[] =
     "555579ff2f4fd13379abe69c1c3ab5200f7338bc92471557f1d6614a6e5ab0b4";
 
-#if defined(__ANDROID__) || defined(LITERT_LM_GPU_SAFETY_TEST)
-FixtureIdentity Identity(const unsigned char *digest) {
+struct Fixture {
+  uint64_t size;
+  const char *sha;
+  FixtureIdentity identity;
+};
+constexpr Fixture kFixtures[] = {
+    {kQwen3FixtureSize, kFixtureSha, FixtureIdentity::kQwen3},
+    {kQwen35Int8FixtureSize, kQwen35Int8Sha, FixtureIdentity::kQwen35Int8},
+};
+
+const Fixture *FixtureForSize(uint64_t size) {
+  for (const auto &fixture : kFixtures) {
+    if (fixture.size == size)
+      return &fixture;
+  }
+  return nullptr;
+}
+
+FixtureIdentity Identity(const Fixture &fixture, const unsigned char *digest) {
   char hex[65];
   for (size_t i = 0; i < 32; ++i) {
     std::snprintf(hex + i * 2, 3, "%02x", digest[i]);
   }
-  return std::strcmp(hex, kFixtureSha) == 0 ? FixtureIdentity::kQwen3
+  return std::strcmp(hex, fixture.sha) == 0 ? fixture.identity
                                             : FixtureIdentity::kOther;
 }
 #endif
@@ -43,6 +66,22 @@ std::string Qwen3GpuRestriction(FixtureIdentity identity,
     return "Android GPU safety preflight cannot read a stable model identity; "
            "engine initialization was not attempted. Retry with a readable "
            "immutable model or use CPU.";
+  }
+  if (identity == FixtureIdentity::kQwen35Int8) {
+    if (!probe.complete || probe.devices.size() != 1)
+      return {};
+    const auto &gpu = probe.devices.front();
+    if (gpu.vendor != kMaliG715Vendor || gpu.device != kMaliG715Device)
+      return {};
+    return "Android GPU safety restriction: observed Vulkan device vendor=" +
+           std::to_string(gpu.vendor) +
+           " device=" + std::to_string(gpu.device) +
+           " driver=" + std::to_string(gpu.driver) +
+           ". Exact Qwen3.5-0.8B int8 fixture SHA256 " +
+           std::string(kQwen35Int8Sha) +
+           " compiles 12 GPU inference contexts whose host heap exhausts the "
+           "Mali-G715 process before engine creation completes, aborting the "
+           "app. Use CPU. See llamadart#2946.";
   }
   const std::string remedy =
       " Exact Qwen3-0.6B fixture SHA256 "
@@ -81,16 +120,19 @@ FixtureIdentity IdentifyQwen3File(int fd) {
   if (fstat(fd, &before) != 0 || !S_ISREG(before.st_mode)) {
     return FixtureIdentity::kUnreadable;
   }
-  if (before.st_size != static_cast<off_t>(kQwen3FixtureSize)) {
+  const Fixture *fixture =
+      FixtureForSize(static_cast<uint64_t>(before.st_size));
+  if (!fixture) {
     return FixtureIdentity::kOther;
   }
+  const uint64_t fixture_size = fixture->size;
   SHA256_CTX state;
   SHA256_Init(&state);
   std::array<unsigned char, 65536> bytes;
   uint64_t offset = 0;
-  while (offset < kQwen3FixtureSize) {
+  while (offset < fixture_size) {
     const size_t count = static_cast<size_t>(
-        std::min<uint64_t>(bytes.size(), kQwen3FixtureSize - offset));
+        std::min<uint64_t>(bytes.size(), fixture_size - offset));
     ssize_t received;
     do {
       received = pread(fd, bytes.data(), count, static_cast<off_t>(offset));
@@ -116,7 +158,7 @@ FixtureIdentity IdentifyQwen3File(int fd) {
   }
   unsigned char digest[SHA256_DIGEST_LENGTH];
   SHA256_Final(digest, &state);
-  return Identity(digest);
+  return Identity(*fixture, digest);
 #else
   (void)fd;
   return FixtureIdentity::kOther;
@@ -125,7 +167,8 @@ FixtureIdentity IdentifyQwen3File(int fd) {
 
 FixtureIdentity IdentifyQwen3Bytes(const void *bytes, uint64_t size) {
 #if defined(__ANDROID__) || defined(LITERT_LM_GPU_SAFETY_TEST)
-  if (size != kQwen3FixtureSize)
+  const Fixture *fixture = FixtureForSize(size);
+  if (!fixture)
     return FixtureIdentity::kOther;
   if (!bytes || size > std::numeric_limits<size_t>::max()) {
     return FixtureIdentity::kUnreadable;
@@ -133,7 +176,7 @@ FixtureIdentity IdentifyQwen3Bytes(const void *bytes, uint64_t size) {
   unsigned char digest[SHA256_DIGEST_LENGTH];
   SHA256(static_cast<const unsigned char *>(bytes), static_cast<size_t>(size),
          digest);
-  return Identity(digest);
+  return Identity(*fixture, digest);
 #else
   (void)bytes;
   (void)size;

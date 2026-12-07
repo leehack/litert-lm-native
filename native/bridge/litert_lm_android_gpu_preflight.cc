@@ -37,7 +37,8 @@ absl::Status PrepareAndroidGpuSafety(litert::lm::EngineSettings &settings) {
     pinned.SetFakeWeightsMode(assets.fake_weights_mode());
     executor.SetModelAssets(std::move(pinned));
   }
-  const auto probe = identity == FixtureIdentity::kQwen3
+  const auto probe = identity == FixtureIdentity::kQwen3 ||
+                             identity == FixtureIdentity::kQwen35Int8
                          ? ProbeAndroidVulkanFacts()
                          : GpuProbe{};
   const auto restriction = Qwen3GpuRestriction(identity, probe);
