@@ -13,6 +13,37 @@ BRIDGE_SOURCE = REPO_ROOT / "native" / "bridge" / "litert_lm_bridge.c"
 BRIDGE_TEST_SOURCE = (
     REPO_ROOT / "native" / "bridge" / "litert_lm_bridge_test.c"
 )
+ENGINE_SLOT_SOURCE = REPO_ROOT / "native" / "bridge" / "engine_slot.cc"
+ENGINE_SLOT_TEST_SOURCE = REPO_ROOT / "native" / "bridge" / "engine_slot_test.cc"
+ENGINE_SLOT_EXPORTS = {
+    "litert_lm_native_engine_slot_abi_version",
+    "litert_lm_native_engine_slot_create",
+    "litert_lm_native_engine_slot_create_engine",
+    "litert_lm_native_engine_slot_engine",
+    "litert_lm_native_engine_slot_release",
+    "litert_lm_native_engine_slot_forget",
+}
+STUB_ENGINE_HEADER = """\
+#ifndef STUB_C_ENGINE_H_
+#define STUB_C_ENGINE_H_
+#ifdef __cplusplus
+extern "C" {
+#endif
+typedef struct LiteRtLmEngine LiteRtLmEngine;
+typedef struct LiteRtLmEngineSettings { int unused; } LiteRtLmEngineSettings;
+typedef enum LiteRtLmStatusCode {
+  kLiteRtLmStatusOk = 0,
+  kLiteRtLmStatusInvalidArgument = 1,
+  kLiteRtLmStatusInternal = 2,
+} LiteRtLmStatusCode;
+LiteRtLmStatusCode litert_lm_engine_create(
+    const LiteRtLmEngineSettings *settings, LiteRtLmEngine **engine);
+void litert_lm_engine_delete(LiteRtLmEngine *engine);
+#ifdef __cplusplus
+}
+#endif
+#endif
+"""
 
 
 class LiteRtLmBridgeTest(unittest.TestCase):
@@ -63,6 +94,62 @@ class LiteRtLmBridgeTest(unittest.TestCase):
                     "stream_proxy_get_usage",
                     "litert_lm_native_conversation_get_last_usage",
                 )})
+
+    def test_engine_slot_contract(self) -> None:
+        compiler = shutil.which("c++") or shutil.which("clang++")
+        if compiler is None:
+            self.skipTest("A C++ compiler is required for engine slot validation")
+        with tempfile.TemporaryDirectory(prefix="litert-lm-engine-slot-") as temp:
+            root = Path(temp)
+            (root / "c").mkdir()
+            (root / "c" / "engine.h").write_text(STUB_ENGINE_HEADER)
+            command = [compiler, "-std=c++17", "-pthread", "-Wall", "-Wextra",
+                       "-Werror", "-I", str(root), "-I", str(REPO_ROOT / "native"),
+                       str(ENGINE_SLOT_SOURCE), str(ENGINE_SLOT_TEST_SOURCE)]
+            sanitized = root / "engine_slot_asan"
+            probe = subprocess.run(
+                command + ["-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+                           "-o", str(sanitized)], capture_output=True)
+            if probe.returncode == 0:
+                executable = sanitized
+            else:
+                executable = root / "engine_slot_test"
+                subprocess.run(command + ["-o", str(executable)], check=True)
+            subprocess.run([str(executable)], check=True)
+
+    def test_windows_engine_slot_exports_match_header_linkage(self) -> None:
+        compiler = shutil.which("clang++")
+        if compiler is None:
+            self.skipTest("Clang is required for Windows COFF validation")
+        with tempfile.TemporaryDirectory(prefix="litert-lm-engine-slot-") as temp:
+            root = Path(temp)
+            (root / "c").mkdir()
+            (root / "c" / "engine.h").write_text(STUB_ENGINE_HEADER)
+            # Only the C++ library headers are stubbed: compile the complete
+            # production source and public header for the Windows ABI.
+            (root / "mutex").write_text(
+                "namespace std {\n"
+                "struct mutex { void lock() {} void unlock() {} };\n"
+                "template <class M> struct lock_guard {\n"
+                "  explicit lock_guard(M &m) : m_(m) { m_.lock(); }\n"
+                "  ~lock_guard() { m_.unlock(); }\n"
+                "  M &m_;\n};\n}\n")
+            (root / "new").write_text(
+                "#include <stddef.h>\n"
+                "namespace std { struct nothrow_t {}; extern const nothrow_t nothrow; }\n"
+                "void *operator new(size_t, const std::nothrow_t &) noexcept;\n"
+                "inline void *operator new(size_t, void *p) noexcept { return p; }\n")
+            object_file = root / "engine_slot.obj"
+            subprocess.run([
+                compiler, "--target=x86_64-pc-windows-msvc", "-ffreestanding",
+                "-std=c++17", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra",
+                "-Werror", "-nostdinc++", "-I", str(root),
+                "-I", str(REPO_ROOT / "native"), "-c", str(ENGINE_SLOT_SOURCE),
+                "-o", str(object_file),
+            ], check=True)
+            exports = set(re.findall(rb"/EXPORT:([A-Za-z_][A-Za-z_0-9]*)",
+                                     object_file.read_bytes()))
+            self.assertEqual(exports, {name.encode() for name in ENGINE_SLOT_EXPORTS})
 
     def test_asr_session_adapter_preserves_both_upstream_apis(self) -> None:
         compiler = shutil.which("c++") or shutil.which("clang++")

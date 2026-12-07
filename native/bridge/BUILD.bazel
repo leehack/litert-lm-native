@@ -64,6 +64,17 @@ cc_library(
     }),
 )
 
+cc_library(
+    name = "engine_slot",
+    srcs = ["engine_slot.cc"],
+    hdrs = ["engine_slot.h"],
+    alwayslink = True,
+    deps = [
+        ":litert_lm_bridge",
+        "//c:engine",
+    ],
+)
+
 exports_files([
     "npu_placement_litert_v020.patch",
     "asr_untimed_overlap_v019.patch",
@@ -313,6 +324,7 @@ cc_binary(
     deps = [
         ":litert_lm_bridge",
         ":litert_lm_asr_bridge",
+        ":engine_slot",
         ":npu_placement",
         "//c:engine",
     ] + CAPABILITIES_DEPS,
@@ -324,6 +336,7 @@ cc_binary(
     deps = [
         ":litert_lm_bridge",
         ":litert_lm_asr_bridge",
+        ":engine_slot",
         ":npu_placement",
         "//c:engine",
     ] + CAPABILITIES_DEPS,
@@ -335,6 +348,7 @@ cc_binary(
     deps = [
         ":litert_lm_bridge",
         ":litert_lm_asr_bridge",
+        ":engine_slot",
         ":npu_placement",
         "//c:engine",
     ] + CAPABILITIES_DEPS,

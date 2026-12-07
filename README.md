@@ -326,6 +326,23 @@ primary-model partition admission and completed vendor work for an individual tu
 Its optional resolved-settings report shows which handwritten NPU options the
 executor took from the model metadata, the engine settings or the defaults.
 
+The engine slot ABI lets a consumer own an engine whose creation may outlive
+the code that started it. Probe for all six `litert_lm_native_engine_slot_*`
+exports in [the C header](native/bridge/engine_slot.h) and require
+`litert_lm_native_engine_slot_abi_version() == 1`. Exported from v0.20.1-2;
+earlier binaries lack it, so keep creating engines directly.
+`litert_lm_native_engine_slot_create()` returns a slot, and
+`litert_lm_native_engine_slot_create_engine(slot, settings)` runs
+`litert_lm_engine_create` on the calling thread and keeps the engine in the
+slot. Release the owner reference with `litert_lm_native_engine_slot_release`,
+which has the `NativeFinalizer` signature: it deletes a held engine, or, when
+the create is still running, deletes the engine on the creating thread as soon
+as the create returns. After a successful create, take the engine from
+`litert_lm_native_engine_slot_engine(slot)` and call
+`litert_lm_native_engine_slot_forget(slot)` to own it and release the slot.
+Every slot needs one `create_engine` call, which also keeps the slot valid
+if the owner is released first; a slot that never gets one stays allocated.
+
 LiteRT-LM v0.20.0 exports `litert_lm_native_text_lora_abi_version()` (1)
 and `litert_lm_native_supports_text_lora()` (0). Refuse text adapters unless
 both exports are present, the ABI is 1, and support is 1. The upstream session
