@@ -12,6 +12,7 @@ class CarryInventoryTest(unittest.TestCase):
         rows = {line.split("|")[2].strip().strip("`")
                 for line in section.splitlines() if line.startswith("| ")}
         carries = {record["id"] for record in source_patch_manifest("v0.20.1")}
+        self.assertIn("litert-windows-anonymous-mmap", carries)
         self.assertEqual(carries - rows, set())
 
 

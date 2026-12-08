@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Let build_upstream_runtime.py --source-root reuse a tree it already prepared for the same platform, and refuse partially patched or other-platform trees with a fresh --source-root error (#147).
+- Use anonymous Windows file mappings so ML Drift can read a grown weight cache while an earlier engine still holds a mapping (#154).
+- Clarify that NPU resolved-settings masks require the availability flag (#146).
 - Refuse the exact Qwen3.5-0.8B int8 model on Pixel 9 Pro Mali-G715 GPUs (Vulkan 0x13B5/0xB8A20000, any driver) in the Android GPU safety preflight instead of aborting during engine creation (#152).
 - Re-pin LiteRT-LM v0.20.1 qualification to `e88157cd`, retire the superseded Windows ML Drift patch, and allow explicit rebuilds for qualified upstream tag moves.
 - Export a versioned engine slot so an engine whose creation outlives its owner is deleted instead of left alive at process exit (#150).
