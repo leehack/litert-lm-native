@@ -390,12 +390,20 @@ def normalize_upstream_litert_patch(source_root: Path) -> None:
     patch.write_bytes(normalized)
 
 
-def verify_carried_dependency_pins(source_root: Path, compatibility_tag: str) -> None:
+def verify_carried_dependency_pins(
+    source_root: Path, compatibility_tag: str, platform: str | None = None,
+) -> None:
     reject_ambiguous_workspace(source_root)
     workspace = (source_root / "WORKSPACE").read_text(encoding="utf-8")
     archive = verify_litert_archive_pin(workspace)
-    supported_lists = ([litert_patch_list()], [litert_patch_list(npu=True)])
-    if (litert_archive_attributes(archive, "patches") not in supported_lists
+    patches = litert_archive_attributes(archive, "patches")
+    npu_patches = [litert_patch_list(npu=True)]
+    if patches == npu_patches and platform not in (None, "android"):
+        raise RuntimeError(
+            f"WORKSPACE selects the Android NPU LiteRT carries, not {platform}'s; "
+            "use a fresh --source-root"
+        )
+    if (patches not in ([litert_patch_list()], npu_patches)
             or litert_archive_attributes(archive, "patch_args") != ['["-p1"],']):
         raise RuntimeError("Unexpected LiteRT patch list or strip level; requalify")
     patch = source_root / UPSTREAM_LITERT_PATCH
@@ -539,7 +547,7 @@ def build_runtime(
     upstream_ref: str | None = None,
 ) -> Path:
     require_source_build(upstream_tag)
-    verify_carried_dependency_pins(source_root, upstream_tag)
+    verify_carried_dependency_pins(source_root, upstream_tag, platform)
     if platform == "windows":
         workspace = (source_root / "WORKSPACE").read_text(encoding="utf-8")
         verify_windows_ml_drift_workspace(workspace)

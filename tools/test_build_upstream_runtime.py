@@ -710,6 +710,35 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                         )
                     self.assertEqual(workspace_path.read_text(encoding="utf-8"), expected_workspace)
 
+    def test_non_android_builds_refuse_the_android_npu_patch_list(self) -> None:
+        workspace = (
+            litert_workspace(LITERT_REF, LITERT_ARCHIVE_SHA256)
+            + declare_patched_xnnpack(f'TENSORFLOW_REF = "{TENSORFLOW_REF}"\n' + TENSORFLOW_ARCHIVE + ")\n")
+            + ML_DRIFT_WORKSPACE
+        ).replace(
+            build_upstream_runtime.litert_patch_list(),
+            build_upstream_runtime.litert_patch_list(npu=True),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "WORKSPACE").write_text(workspace, encoding="utf-8")
+            write_upstream_patch(root)
+            for platform in (None, "android"):
+                build_upstream_runtime.verify_carried_dependency_pins(root, TAG, platform)
+            for platform in PLATFORMS[1:]:
+                with (
+                    self.subTest(platform=platform),
+                    patch.object(
+                        build_upstream_runtime, "source_carries_prepared",
+                        side_effect=RuntimeError("reached source carries"),
+                    ) as verify_carries,
+                ):
+                    arch = "x64" if platform in ("linux", "windows") else "arm64"
+                    with self.assertRaisesRegex(RuntimeError, "fresh --source-root"):
+                        build_upstream_runtime.build_runtime(root, platform, arch, TAG, None)
+                    verify_carries.assert_not_called()
+                    self.assertEqual((root / "WORKSPACE").read_text(encoding="utf-8"), workspace)
+
     def test_litert_carry_postimages_fail_on_drift_or_missing_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             output_base = Path(temp) / "output_base"
