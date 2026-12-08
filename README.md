@@ -72,6 +72,9 @@ GPU/NPU validation; web should use JavaScript interop instead of FFI.
   Git LFS pointers
   for link-time dependencies; the build resolves those objects from upstream
   media URLs and verifies their embedded size and SHA-256 first.
+  `--source-root` accepts a tree with the carried `WORKSPACE` and stock sources
+  or the requested platform's prepared sources, and rejects partial or
+  incompatible carries with a fresh `--source-root` error.
 - `tools/package_ios_runtime.py`: extracts official upstream
   `CLiteRTLM.xcframework` slices when present, or wraps source-built iOS
   `libLiteRtLm.dylib` outputs when upstream no longer publishes the archive.

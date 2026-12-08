@@ -84,7 +84,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Check out exact upstream merger and stage headers
+      - name: Check out exact upstream sources for model-free qualification
         uses: actions/checkout@v6
         with:
           repository: google-ai-edge/LiteRT-LM
@@ -94,8 +94,18 @@ jobs:
             omni
             c
             support/tokenizer
-            runtime/components/constrained_decoding
+            runtime/components
+            runtime/conversation
+            runtime/core
+            runtime/engine
+            runtime/executor
+            runtime/framework/resource_management
+            third_party/litert
           persist-credentials: false
+      - name: Qualify source-root carry reruns
+        env:
+          LITERT_LM_CARRY_SOURCE: asr-upstream
+        run: python3 -m unittest discover -s tools -p test_build_upstream_runtime.py
       # The stock Homebrew formula is unversioned; the qualifier guards every
       # required .pc name, records versions and compiles the actual stage API.
       # See docs/asr_untimed_overlap.md for the dependency policy.

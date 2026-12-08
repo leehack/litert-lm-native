@@ -70,6 +70,7 @@ from runtime_dependency_utils import (
     is_elf,
     is_system_needed,
 )
+from source_carry_state import source_carries_prepared, source_carry_order
 from source_patch_utils import active_source_carries, apply_source_patch
 from stream_finish_reason_patch import (
     BAZEL_DEFINE as FINISH_REASON_DEFINE,
@@ -513,6 +514,22 @@ def fetch_audited_archives(
     verify_resolved_archives(resolved, pins, output_base / "external")
 
 
+def apply_source_carries(source_root: Path, platform: str, upstream_tag: str) -> None:
+    appliers = {
+        "android-automatic-gpu": patch_android_automatic_gpu,
+        "asr-untimed-overlap": patch_asr_untimed_overlap,
+        "stream-finish-reason": patch_stream_finish_reason,
+        "stream-usage": patch_stream_usage,
+        "npu-placement-observation": apply_npu_placement,
+        "npu-resolved-settings": apply_npu_resolved_settings,
+        "huggingface-token-bytes": patch_huggingface_token_bytes,
+        "android-qwen3-gpu-safety": apply_android_gpu_safety,
+        "windows-engine-fd": patch_windows_engine_fd,
+    }
+    for carry in source_carry_order(platform):
+        appliers[carry](source_root, upstream_tag)
+
+
 def build_runtime(
     source_root: Path,
     platform: str,
@@ -523,22 +540,16 @@ def build_runtime(
 ) -> Path:
     require_source_build(upstream_tag)
     verify_carried_dependency_pins(source_root, upstream_tag)
-    if platform == "android":
-        patch_android_automatic_gpu(source_root, upstream_tag)
-    patch_asr_untimed_overlap(source_root, upstream_tag)
-    patch_stream_finish_reason(source_root, upstream_tag)
-    patch_stream_usage(source_root, upstream_tag)
-    if platform == "android":
-        apply_npu_placement(source_root, upstream_tag)
-        apply_npu_resolved_settings(source_root, upstream_tag)
-        patch_upstream_workspace(source_root, patch_litert_carries=True, patch_npu=True)
-    patch_huggingface_token_bytes(source_root, upstream_tag)
     if platform == "windows":
-        text = (source_root / "WORKSPACE").read_text(encoding="utf-8")
-        verify_windows_ml_drift_workspace(text)
-        patch_windows_engine_fd(source_root, upstream_tag)
+        workspace = (source_root / "WORKSPACE").read_text(encoding="utf-8")
+        verify_windows_ml_drift_workspace(workspace)
+    if source_carries_prepared(source_root, platform, upstream_tag):
+        print(f"Source carries already applied for {platform}", flush=True)
     else:
-        apply_android_gpu_safety(source_root, upstream_tag)
+        apply_source_carries(source_root, platform, upstream_tag)
+        source_carries_prepared(source_root, platform, upstream_tag, required=True)
+    if platform == "android":
+        patch_upstream_workspace(source_root, patch_litert_carries=True, patch_npu=True)
     prebuilt_target = PREBUILT_TARGETS.get((platform, arch))
     if prebuilt_target is not None:
         source_dir = source_root / "prebuilt" / prebuilt_target
