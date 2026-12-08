@@ -161,6 +161,33 @@ validation reject macOS runtime directories, archives, and XCFramework slices
 for any other architecture. Supporting Intel Macs requires an x86_64 provider
 linked two-level through `@loader_path`, not a validation exemption.
 
+### CPU weight cache
+
+XNNPACK packs a private copy of the weights for every signature of a bundle
+unless a weight cache dedups them. Without a usable cache, a CPU engine
+therefore holds one packed copy per signature: Qwen3.5-0.8B int8 (0.96 GB,
+12 signatures) peaks at about 7.5 GB uncached against about 1.4 GB with a
+cold cache and 1.1 GB warm on macOS arm64. `max_num_tokens` does not change
+this.
+
+A failed cache open (for example a read-only model directory) is logged as
+`weight_cache.cc ... Permission denied` and is not an error: the runtime
+continues uncached. Consumers must supply a writable cache directory
+(`litert_lm_engine_settings_set_cache_dir`) whenever the model's directory may
+not be writable, as on iOS where DDP-staged and sandboxed models are read-only.
+
+A `std::bad_alloc` from the allocation failure cannot be mapped to a status.
+The C API has no `try`/`catch`, and in the shipped runtime the exception does
+not unwind out of `litert_lm_engine_create`, so a caller's handler is never
+reached; the process aborts. Platform memory kills cannot be caught either.
+
+llamadart gives the CPU engine a private temp-directory weight cache
+([llamadart #3016](https://github.com/leehack/llamadart/pull/3016), fixing
+[llamadart #3014](https://github.com/leehack/llamadart/issues/3014)). With it
+Qwen3.5 CPU passed 17/17 on iPhone 16 Pro (iOS 18.3), iPhone 17 Pro (iOS 26.5)
+and iPhone SE 3 (iOS 18.4, 4 GB); the matrix evidence is in that PR's
+description.
+
 ## Web
 
 Web should not use FFI. It should use a small JavaScript package that wraps
