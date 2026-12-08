@@ -31,6 +31,14 @@ class VerifyQualificationSourceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "moved.*rerun all builds"):
                 verify_source("v0.17.0", OLD_COMMIT)
 
+    def test_v0201_retag_accepts_only_the_new_pin(self) -> None:
+        original = "12e5b6543934ee7a8707dbf8b8093dd232ce52d9"
+        moved = "e88157cd09316fbc8d55956c9e46a05c61c31f42"
+        with patch("verify_qualification_source.resolve_upstream_commit", return_value=moved):
+            with self.assertRaisesRegex(ValueError, f"expected {original}, got {moved}"):
+                verify_source("v0.20.1", original)
+            verify_source("v0.20.1", moved)
+
     def test_future_retag_rejects_current_pin(self) -> None:
         with patch("verify_qualification_source.resolve_upstream_commit", return_value="a" * 40):
             with self.assertRaisesRegex(ValueError, "moved"):

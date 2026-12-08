@@ -23,8 +23,7 @@ from litert_source_pins import (
 )
 from test_runtime_dependency_utils import write_elf_with_exports
 from test_windows_ml_drift_patch import WORKSPACE as ML_DRIFT_WORKSPACE
-from windows_ml_drift_patch import ARCHIVE_HEADER as ML_DRIFT_ARCHIVE_HEADER
-from windows_ml_drift_patch import PATCH_ATTRIBUTES as ML_DRIFT_PATCH_ATTRIBUTES
+from windows_ml_drift_patch import ML_DRIFT_ARCHIVE_SHA256, ML_DRIFT_REF
 from xnnpack_pf32_sme2_patch import (
     TENSORFLOW_ARCHIVE,
     TENSORFLOW_REF,
@@ -306,7 +305,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                         )
                     self.assertEqual(workspace.read_text(encoding="utf-8"), drift)
 
-    def test_windows_adds_only_the_ml_drift_workspace_patch_and_engine_fd_carry(self) -> None:
+    def test_windows_verifies_ml_drift_without_editing_workspace_and_applies_engine_fd_carry(self) -> None:
         call = "tf_workspace2()\n"
         original = (
             f'TENSORFLOW_REF = "{TENSORFLOW_REF}"\n'
@@ -328,7 +327,11 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             prepare_bridge_package=DEFAULT,
             fetch_audited_archives=DEFAULT,
             run=DEFAULT,
-        ) as calls:
+        ) as calls, patch.object(
+            build_upstream_runtime,
+            "verify_windows_ml_drift_workspace",
+            wraps=build_upstream_runtime.verify_windows_ml_drift_workspace,
+        ) as verify_ml_drift:
             root = Path(temp)
             workspace = root / "WORKSPACE"
             fd_patch = calls["patch_windows_engine_fd"]
@@ -340,20 +343,21 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 with self.subTest(platform=platform, tag=tag):
                     workspace.write_text(original, encoding="utf-8")
                     fd_patch.reset_mock()
+                    verify_ml_drift.reset_mock()
                     calls["fetch_audited_archives"].reset_mock()
                     for _ in range(2):
                         with self.assertRaisesRegex(RuntimeError, "Bazel reached"):
                             build_upstream_runtime.build_runtime(root, platform, "x64", tag, None)
                     pins = calls["fetch_audited_archives"].call_args.args[-1]
+                    self.assertEqual(workspace.read_text(encoding="utf-8"), original)
                     if platform == "windows":
-                        self.assertEqual(workspace.read_text(encoding="utf-8"), original.replace(
-                            ML_DRIFT_ARCHIVE_HEADER, ML_DRIFT_ARCHIVE_HEADER + ML_DRIFT_PATCH_ATTRIBUTES,
-                        ))
-                        self.assertIn("ml_drift", pins)
+                        self.assertEqual([invocation.args for invocation in verify_ml_drift.call_args_list],
+                                         [(original,), (original,)])
+                        self.assertEqual(pins["ml_drift"], (ML_DRIFT_ARCHIVE_SHA256, f"ml-drift-{ML_DRIFT_REF}"))
                         self.assertEqual([invocation.args for invocation in fd_patch.call_args_list],
                                          [(root, tag), (root, tag)])
                     else:
-                        self.assertEqual(workspace.read_text(encoding="utf-8"), original)
+                        verify_ml_drift.assert_not_called()
                         self.assertNotIn("ml_drift", pins)
                         fd_patch.assert_not_called()
 

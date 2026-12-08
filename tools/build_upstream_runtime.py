@@ -86,8 +86,8 @@ from windows_engine_fd_patch import apply as patch_windows_engine_fd
 from windows_ml_drift_patch import (
     ML_DRIFT_ARCHIVE_SHA256,
     ML_DRIFT_REF,
-    declare_windows_ml_drift_patch,
     verify_postimage as verify_windows_ml_drift_postimage,
+    verify_windows_ml_drift_workspace,
 )
 import windows_runtime
 from xnnpack_pf32_sme2_patch import (
@@ -534,11 +534,8 @@ def build_runtime(
         patch_upstream_workspace(source_root, patch_litert_carries=True, patch_npu=True)
     patch_huggingface_token_bytes(source_root, upstream_tag)
     if platform == "windows":
-        workspace = source_root / "WORKSPACE"
-        text = workspace.read_text(encoding="utf-8")
-        patched = declare_windows_ml_drift_patch(text)
-        if patched != text:
-            workspace.write_text(patched, encoding="utf-8")
+        text = (source_root / "WORKSPACE").read_text(encoding="utf-8")
+        verify_windows_ml_drift_workspace(text)
         patch_windows_engine_fd(source_root, upstream_tag)
     else:
         apply_android_gpu_safety(source_root, upstream_tag)

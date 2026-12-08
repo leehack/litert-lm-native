@@ -14,7 +14,6 @@ from source_patch_utils import active_source_carries
 from stream_finish_reason_patch import finish_reason_patch_manifest
 from stream_usage_patch import usage_patch_manifest
 from windows_engine_fd_patch import manifest as windows_engine_fd_manifest
-from windows_ml_drift_patch import manifest as windows_ml_drift_manifest
 from xnnpack_pf32_sme2_patch import xnnpack_pf32_patch_manifest
 from xnnpack_pqs8_qc4w_sme2_patch import xnnpack_qc4w_patch_manifest
 
@@ -52,7 +51,6 @@ def source_patch_manifest(compatibility_tag: str) -> list[dict]:
         *android_gpu_safety_manifest(compatibility_tag),
         *android_automatic_gpu_manifest(compatibility_tag),
         *windows_engine_fd_manifest(compatibility_tag),
-        *windows_ml_drift_manifest(compatibility_tag),
         *xnnpack_pf32_patch_manifest(compatibility_tag),
         *xnnpack_qc4w_patch_manifest(compatibility_tag),
         *token_bytes_patch_manifest(compatibility_tag),
