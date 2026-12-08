@@ -277,6 +277,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             self.assertIn(
                 'patches = ["@//third_party/litert:litert.patch", '
                 '"@//bridge:litert_xnnpack_fresh_cache_v020.patch", '
+                '"@//bridge:litert_windows_anonymous_mmap_v0201.patch", '
                 '"@//bridge:npu_placement_litert_v020.patch", '
                 '"@//bridge:litert_opencl_device_record_v0201.patch"],', text,
             )
@@ -663,14 +664,19 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             source_root.mkdir()
             (source_root / "bazel-out").symlink_to(exec_root / "bazel-out", target_is_directory=True)
             sources = {}
-            files = []
-            for name in (build_upstream_runtime.LITERT_UPSTREAM_POSTIMAGES | build_upstream_runtime.FRESH_CACHE_SOURCES | build_upstream_runtime.NPU_SOURCES | build_upstream_runtime.OPENCL_DEVICE_RECORD_SOURCES):
+            files = {}
+            mmap_source = "ml_drift_delegate/delegate/serialization_weight_cache/mmap_handle.cc"
+            carried = (build_upstream_runtime.LITERT_UPSTREAM_POSTIMAGES
+                       | build_upstream_runtime.FRESH_CACHE_SOURCES
+                       | build_upstream_runtime.NPU_SOURCES
+                       | build_upstream_runtime.OPENCL_DEVICE_RECORD_SOURCES)
+            for name in (*carried, mmap_source):
                 postimage = name.encode() + b"\n"
                 sources[name] = ("", build_upstream_runtime.source_sha256(postimage))
                 file = output_base / "external" / "litert" / name
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(postimage.replace(b"\n", b"\r\n"))
-                files.append(file)
+                files[name] = file
 
             with patch.multiple(
                 build_upstream_runtime,
@@ -679,17 +685,21 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 FRESH_CACHE_SOURCES={name: sources[name] for name in build_upstream_runtime.FRESH_CACHE_SOURCES},
                 OPENCL_DEVICE_RECORD_SOURCES={
                     name: sources[name] for name in build_upstream_runtime.OPENCL_DEVICE_RECORD_SOURCES},
+                WINDOWS_ANONYMOUS_MMAP_SOURCES={mmap_source: sources[mmap_source]},
             ):
                 build_upstream_runtime.verify_litert_carry_postimages(source_root, npu=True)
-                for file in files:
+                build_upstream_runtime.verify_litert_carry_postimages(source_root)
+                for name, file in files.items():
                     with self.subTest(file=file.name):
+                        npu = name in (build_upstream_runtime.NPU_SOURCES
+                                       | build_upstream_runtime.OPENCL_DEVICE_RECORD_SOURCES)
                         original = file.read_bytes()
                         file.write_bytes(b"wrong postimage")
                         with self.assertRaisesRegex(RuntimeError, f"postimage mismatch for .*{file.name}"):
-                            build_upstream_runtime.verify_litert_carry_postimages(source_root, npu=True)
+                            build_upstream_runtime.verify_litert_carry_postimages(source_root, npu=npu)
                         file.unlink()
                         with self.assertRaisesRegex(RuntimeError, f"postimage mismatch for .*{file.name}"):
-                            build_upstream_runtime.verify_litert_carry_postimages(source_root, npu=True)
+                            build_upstream_runtime.verify_litert_carry_postimages(source_root, npu=npu)
                         file.write_bytes(original)
 
     def test_windows_stages_materialized_runtime_dlls_only(self) -> None:

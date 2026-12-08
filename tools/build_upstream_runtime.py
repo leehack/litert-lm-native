@@ -50,6 +50,10 @@ from litert_opencl_device_record_patch import (
     PATCH_PATH as OPENCL_DEVICE_RECORD_PATCH_PATH,
     SOURCES as OPENCL_DEVICE_RECORD_SOURCES,
 )
+from litert_windows_anonymous_mmap_patch import (
+    PATCH_PATH as WINDOWS_ANONYMOUS_MMAP_PATCH_PATH,
+    SOURCES as WINDOWS_ANONYMOUS_MMAP_SOURCES,
+)
 from litert_xnnpack_fresh_cache_patch import (
     PATCH_PATH as FRESH_CACHE_PATCH_PATH,
     SOURCES as FRESH_CACHE_SOURCES,
@@ -263,7 +267,7 @@ def verify_xnnpack_postimages(source_root: Path) -> None:
 def verify_litert_carry_postimages(source_root: Path, *, npu: bool = False) -> None:
     """Fails unless Bazel used the audited LiteRT sources."""
     repository = (source_root / "bazel-out").resolve().parents[2] / "external" / "litert"
-    carried_sources = FRESH_CACHE_SOURCES | (
+    carried_sources = FRESH_CACHE_SOURCES | WINDOWS_ANONYMOUS_MMAP_SOURCES | (
         NPU_SOURCES | OPENCL_DEVICE_RECORD_SOURCES if npu else {})
     postimages = LITERT_UPSTREAM_POSTIMAGES | {
         name: postimage for name, (_, postimage) in carried_sources.items()
@@ -357,7 +361,11 @@ def verify_litert_archive_pin(workspace: str) -> re.Match[str]:
 
 def litert_patch_list(*, npu: bool = False) -> str:
     upstream = f"@//{UPSTREAM_LITERT_PATCH.parent.as_posix()}:{UPSTREAM_LITERT_PATCH.name}"
-    patches = [upstream, f"@//bridge:{Path(FRESH_CACHE_PATCH_PATH).name}"]
+    patches = [
+        upstream,
+        f"@//bridge:{Path(FRESH_CACHE_PATCH_PATH).name}",
+        f"@//bridge:{Path(WINDOWS_ANONYMOUS_MMAP_PATCH_PATH).name}",
+    ]
     if npu:
         patches.append(f"@//bridge:{Path(NPU_PATCH).name}")
         patches.append(f"@//bridge:{Path(OPENCL_DEVICE_RECORD_PATCH_PATH).name}")

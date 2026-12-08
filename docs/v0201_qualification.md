@@ -44,6 +44,7 @@ the patched shader and carry postimages.
 | XNNPACK PF32 and PQS8/QC4W | Keep in order. The new XNNPACK commit changes `gemm-config.c` digests. The three PF32 kernel files retain their digests. |
 | Windows TensorFlow Android rules | Use TensorFlow's `build_bazel_rules_android` v0.1.1 declaration. It has no repository shell edits. The Windows PR lane builds from cold cache. |
 | Windows ML Drift Vulkan version initialization | Retire the owner carry. Upstream `e88157cd` applies the identical `static_cast<uint32_t>(-1)` fix. The Windows build verifies the archive pin, upstream command, Bazel output tree hash, and header postimage. |
+| Windows ML Drift anonymous file mapping | Add ([#154](https://github.com/leehack/litert-lm-native/issues/154)). Map the current size of the weight-cache file even if a live engine still holds a smaller mapping. |
 | Spatial tensor staging | Retire the owner backport. LiteRT 2.4.1 includes [`aa9e40cd`](https://github.com/google-ai-edge/LiteRT/commit/aa9e40cd5e2d892b3a5d8579a7ec6faa696e321e). The build verifies the WebGPU and Vulkan source digests. |
 
 ## Spatial-staging comparison
@@ -113,6 +114,7 @@ release provenance.
 | XNNPACK PQS8/QC4W SME2 opt-out ([#84](https://github.com/leehack/litert-lm-native/issues/84)) | `xnnpack-pqs8-qc4w-sme2` | [XNNPACK#11793](https://github.com/google/XNNPACK/issues/11793) open | A tagged release pins an XNNPACK with a single-row SME2 kernel and SME2 decode speed matches. |
 | Linux XNNPACK fresh cache ([#116](https://github.com/leehack/litert-lm-native/issues/116)) | `litert-xnnpack-fresh-cache` | Not yet reported to LiteRT; see [the facts below](#linux-xnnpack-cache-delete-stall) | A tagged LiteRT avoids the zero-length truncate on fresh caches or publishes caches atomically, and a cold Linux ext4 delete takes under 500 ms. |
 | Windows C API file descriptor macro | `windows-engine-fd` | v0.20.1 `c/engine.cc` still has an `#ifdef` inside a macro argument | Upstream removes the directive from the macro argument. |
+| Windows ML Drift anonymous file mapping | `litert-windows-anonymous-mmap` | Unposted LiteRT report tracked in [#154](https://github.com/leehack/litert-lm-native/issues/154) | A tagged LiteRT passes `nullptr` to `CreateFileMappingA` in `MMapHandle::Map`. |
 
 Retired by v0.20.0 or v0.20.1: the iOS Metal accelerator framework path (static
 Metal is linked), spatial tensor staging (LiteRT `aa9e40cd`), and

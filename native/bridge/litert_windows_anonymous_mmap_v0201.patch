@@ -1,0 +1,33 @@
+diff --git a/ml_drift_delegate/delegate/serialization_weight_cache/mmap_handle.cc b/ml_drift_delegate/delegate/serialization_weight_cache/mmap_handle.cc
+--- a/ml_drift_delegate/delegate/serialization_weight_cache/mmap_handle.cc
++++ b/ml_drift_delegate/delegate/serialization_weight_cache/mmap_handle.cc
+@@ -122,28 +122,18 @@
+ #if defined(_WIN32)
+   HANDLE osf_handle = reinterpret_cast<HANDLE>(_get_osfhandle(fd.Value()));
+   if (osf_handle == INVALID_HANDLE_VALUE) {
+     return absl::InternalError(
+         _strerror("Could not convert file descriptor to file handle"));
+   }
+ 
+-  std::string name = path;
+-  if (name == kUnspecifiedPath) {
+-    name.clear();
+-  } else {
+-    for (int i = 0; i < name.size(); ++i) {
+-      if (name[i] == '\\') {
+-        name[i] = '_';
+-      }
+-    }
+-  }
+   file_mapping_ =
+       CreateFileMappingA(osf_handle, /*lpFileMappingAttributes=*/nullptr,
+                          /*flProtect=*/PAGE_READONLY, /*dwMaximumSizeHigh=*/0,
+-                         /*dwMaximumSizeLow=*/0, /*lpName=*/name.c_str());
++                         /*dwMaximumSizeLow=*/0, /*lpName=*/nullptr);
+   if (file_mapping_ == NULL) {
+     return absl::InternalError(absl::StrCat("Could not create a file mapping: ",
+                                             GetLastErrorString()));
+   }
+ 
+   SYSTEM_INFO sys_info;
+   GetSystemInfo(&sys_info);
