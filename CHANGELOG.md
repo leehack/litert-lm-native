@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Re-pin LiteRT-LM v0.20.1 qualification to `e88157cd`, retire the superseded Windows ML Drift patch, and allow explicit rebuilds for qualified upstream tag moves.
 - Export a versioned engine slot so an engine whose creation outlives its owner is deleted instead of left alive at process exit (#150).
 - Report exact per-turn prompt and completion token counts, with an availability flag, through a versioned usage export (#91).
 - Move native build qualification to LiteRT-LM v0.20.1 and LiteRT 2.4.1 while keeping the pinned Android Dawn rollback.

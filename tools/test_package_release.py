@@ -54,7 +54,6 @@ class PackageReleaseTest(unittest.TestCase):
                              + ["stream-finish-reason"] * len(FINISH_REASON_SOURCES)
                              + ["stream-usage"] * len(USAGE_SOURCES)
                              + ["android-qwen3-gpu-safety"] * 2 + ["android-automatic-gpu"] * 2 + ["windows-engine-fd"]
-                             + ["windows-ml-drift-vulkan-version"]
                              + ["xnnpack-pf32-sme2"] * 4 + ["xnnpack-pqs8-qc4w-sme2"]
                              + ["huggingface-token-bytes"] * 6
                              + ["litert-opencl-device-record"]

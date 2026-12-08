@@ -8,7 +8,7 @@ source identity and native wrapper identity remain separate provenance fields.
 | Purpose | Upstream identity | Native release tag | GitHub classification |
 | --- | --- | --- | --- |
 | Stable | exact upstream `vMAJOR.MINOR.PATCH` tag and commit | the same `vMAJOR.MINOR.PATCH` | release |
-| Stable rebuild | same exact stable tag and commit | `vMAJOR.MINOR.PATCH-N` | prerelease |
+| Stable rebuild | same stable tag and exact commit, with qualified tag moves described below | `vMAJOR.MINOR.PATCH-N` | prerelease |
 | Development | exact full upstream commit | `g` plus its first 12 hex characters | prerelease |
 | Development rebuild | same exact full commit | `g<12hex>-N` | prerelease |
 | Legacy stable rebuild | exact historical stable tag | `vMAJOR.MINOR.PATCH-native.N` | unchanged, read only |
@@ -61,7 +61,7 @@ and immediate lower same-line predecessor, reuse or decrease of a rebuild number
 legacy output forms, partial publication matrices, and publication without the
 required real-model smoke evidence.
 
-Source builds at the current ref use the v0.20.0 compatibility baseline.
+Source builds at the current ref use the v0.20.1 compatibility baseline.
 For an older release, use the recorded native commit and its workflow ref
 for reproduction, including validation of historical source patch records.
 The released assets and the frozen legacy metadata fixtures retain their
@@ -73,6 +73,14 @@ an already packaged commit is rejected unless the requested native identity is
 an explicitly ordered rebuild, and every stable input must publish the required
 official iOS and macOS C-runtime XCFramework archives. This makes upstream
 `v0.16.1` fail before matrix allocation.
+
+When an upstream stable tag moves, automated discovery rejects the candidate
+with `upstream_tag_moved`. Published native releases keep their original tags,
+assets, and source provenance. After full PR qualification of the new commit,
+manual preflight admits an explicit ordered `vMAJOR.MINOR.PATCH-N` rebuild only
+for an exact tag and old-to-new commit entry in `QUALIFIED_UPSTREAM_TAG_MOVES`.
+The live tag must still resolve to the candidate commit. The workflow also
+requires the official assets and enforces the existing rebuild sequence.
 
 `prepare-only` builds and uploads a 14-day release candidate but cannot write a
 GitHub release. `publish` is an explicit manual boundary. The publish job

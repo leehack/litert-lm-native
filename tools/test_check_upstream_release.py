@@ -5,11 +5,15 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import check_upstream_release
 from check_upstream_release import evaluate_release, main
 from validate_runtime_artifacts import OFFICIAL_APPLE_RUNTIME_ARCHIVES
 
 
 COMMIT = "924e79c91542761242244e4f1651851f822e4cbb"
+V0201_ORIGINAL_COMMIT = "12e5b6543934ee7a8707dbf8b8093dd232ce52d9"
+V0201_MOVED_COMMIT = "e88157cd09316fbc8d55956c9e46a05c61c31f42"
+V0201_BASELINE = {"tag": "v0.20.1", "commit": V0201_ORIGINAL_COMMIT}
 
 
 def metadata(tag: str, commit: str, assets: tuple[str, ...]) -> dict:
@@ -111,6 +115,74 @@ class CheckUpstreamReleaseTest(unittest.TestCase):
                 ),
                 {"tag": "v0.16.0", "commit": "baseline-commit"},
             )
+
+    def test_qualified_tag_move_allows_exact_rebuild(self) -> None:
+        decision = evaluate_release(
+            metadata("v0.20.1", V0201_MOVED_COMMIT, OFFICIAL_APPLE_RUNTIME_ARCHIVES),
+            V0201_BASELINE,
+            allow_same_commit=True,
+            release_tag="v0.20.1-3",
+        )
+        self.assertTrue(decision["shouldPrepare"])
+        self.assertEqual(decision["reason"], "ready")
+        self.assertEqual(decision["preparation"]["releaseTag"], "v0.20.1-3")
+
+    def test_discovery_rejects_qualified_tag_move(self) -> None:
+        decision = evaluate_release(
+            metadata("v0.20.1", V0201_MOVED_COMMIT, OFFICIAL_APPLE_RUNTIME_ARCHIVES),
+            V0201_BASELINE,
+        )
+        self.assertFalse(decision["shouldPrepare"])
+        self.assertEqual(decision["reason"], "upstream_tag_moved")
+        self.assertIsNone(decision["preparation"])
+
+    def test_explicit_rebuild_rejects_unqualified_tag_move(self) -> None:
+        for tag, old_commit, new_commit in (
+            ("v0.20.1", V0201_ORIGINAL_COMMIT, "a" * 40),
+            ("v0.20.1", "a" * 40, V0201_MOVED_COMMIT),
+            ("v0.20.1", V0201_MOVED_COMMIT, V0201_ORIGINAL_COMMIT),
+            ("v0.20.2", V0201_ORIGINAL_COMMIT, V0201_MOVED_COMMIT),
+        ):
+            with self.subTest(tag=tag, old_commit=old_commit, new_commit=new_commit):
+                decision = evaluate_release(
+                    metadata(tag, new_commit, OFFICIAL_APPLE_RUNTIME_ARCHIVES),
+                    {"tag": tag, "commit": old_commit},
+                    allow_same_commit=True,
+                    release_tag=f"{tag}-3",
+                )
+                self.assertFalse(decision["shouldPrepare"])
+                self.assertEqual(decision["reason"], "upstream_tag_moved")
+                self.assertIsNone(decision["preparation"])
+
+    def test_qualified_tag_move_still_requires_rebuild_tag_and_assets(self) -> None:
+        candidate = metadata("v0.20.1", V0201_MOVED_COMMIT, OFFICIAL_APPLE_RUNTIME_ARCHIVES)
+        decision = evaluate_release(candidate, V0201_BASELINE, allow_same_commit=True)
+        self.assertFalse(decision["shouldPrepare"])
+        self.assertEqual(decision["reason"], "exact_rebuild_tag_required")
+        self.assertIsNone(decision["preparation"])
+
+        for release_tag in ("v0.20.1", "v0.20.2-3"):
+            with self.subTest(release_tag=release_tag), self.assertRaises(ValueError):
+                evaluate_release(
+                    candidate, V0201_BASELINE, allow_same_commit=True, release_tag=release_tag,
+                )
+
+        decision = evaluate_release(
+            metadata("v0.20.1", V0201_MOVED_COMMIT, ("CLiteRTLM.xcframework.zip",)),
+            V0201_BASELINE,
+            allow_same_commit=True,
+            release_tag="v0.20.1-3",
+        )
+        self.assertFalse(decision["shouldPrepare"])
+        self.assertEqual(decision["reason"], "missing_required_official_assets")
+        self.assertIsNone(decision["preparation"])
+
+    def test_qualified_tag_move_matches_the_workflow_pin(self) -> None:
+        workflow = (
+            Path(__file__).resolve().parents[1] / ".github/workflows/pr_release_qualification.yml"
+        ).read_text(encoding="utf-8")
+        commit = check_upstream_release.QUALIFIED_UPSTREAM_TAG_MOVES[("v0.20.1", V0201_ORIGINAL_COMMIT)]
+        self.assertIn(f"  QUALIFICATION_UPSTREAM_COMMIT: {commit}", workflow.splitlines())
 
     def test_explicit_rebuild_may_reuse_commit_but_still_requires_assets(self) -> None:
         decision = evaluate_release(
