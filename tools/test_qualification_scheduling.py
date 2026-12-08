@@ -61,6 +61,9 @@ class QualificationSchedulingTest(unittest.TestCase):
         asr = job('asr-compatibility')
         self.assertIn('ref: ${{ env.QUALIFICATION_UPSTREAM_COMMIT }}', asr)
         self.assertIn('            omni\n', asr)
+        rerun = asr.split('      - name: Qualify source-root carry reruns\n', 1)[1].split('      - ', 1)[0]
+        self.assertIn('LITERT_LM_CARRY_SOURCE: asr-upstream', rerun)
+        self.assertIn('python3 -m unittest discover -s tools -p test_build_upstream_runtime.py', rerun)
         self.assertIn('python3 tools/qualify_asr_omni_input.py', asr)
         self.assertIn('LITERT_GPU_SAFETY_SOURCE: asr-upstream', asr)
         self.assertIn('python3 -m unittest discover -s tools -p test_android_gpu_safety.py', asr)

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -15,6 +16,8 @@ from unittest.mock import DEFAULT, MagicMock, patch
 
 import build_upstream_runtime
 import package_upstream_prebuilts
+import source_carry_state
+from asr_overlap_patch import source_patch_manifest
 from bazel_repository_provenance import HTTP_ARCHIVE, UPSTREAM_REGISTRY
 from litert_lm_symbols import ANDROID_OPENCL_SAMPLER_SYMBOLS, ANDROID_WEBGPU_SAMPLER_SYMBOLS
 from litert_source_pins import (
@@ -22,6 +25,7 @@ from litert_source_pins import (
     LITERT_REF,
 )
 from test_runtime_dependency_utils import write_elf_with_exports
+from test_source_carry_state import APPLIERS, PLATFORMS, TAG, write_digest_tree
 from test_windows_ml_drift_patch import WORKSPACE as ML_DRIFT_WORKSPACE
 from windows_ml_drift_patch import ML_DRIFT_ARCHIVE_SHA256, ML_DRIFT_REF
 from xnnpack_pf32_sme2_patch import (
@@ -84,6 +88,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             apply_npu_resolved_settings=DEFAULT,
             patch_upstream_workspace=DEFAULT,
             patch_asr_untimed_overlap=DEFAULT,
+            source_carries_prepared=MagicMock(return_value=False),
             patch_stream_finish_reason=DEFAULT,
             patch_stream_usage=DEFAULT,
             patch_huggingface_token_bytes=DEFAULT,
@@ -318,6 +323,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             build_upstream_runtime,
             verify_carried_dependency_pins=DEFAULT,
             patch_asr_untimed_overlap=DEFAULT,
+            source_carries_prepared=MagicMock(return_value=False),
             patch_stream_finish_reason=DEFAULT,
             patch_stream_usage=DEFAULT,
             patch_huggingface_token_bytes=DEFAULT,
@@ -414,6 +420,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             with self.subTest(label=label), tempfile.TemporaryDirectory() as temp, patch.multiple(
                 build_upstream_runtime,
                 patch_asr_untimed_overlap=DEFAULT,
+                source_carries_prepared=MagicMock(return_value=False),
                 patch_stream_finish_reason=DEFAULT,
                 patch_stream_usage=DEFAULT,
                 patch_huggingface_token_bytes=DEFAULT,
@@ -556,6 +563,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 with self.subTest(fixture=fixture), patch("sys.argv", args), patch.multiple(
                     build_upstream_runtime,
                     patch_asr_untimed_overlap=DEFAULT,
+                    source_carries_prepared=MagicMock(return_value=False),
                     patch_stream_finish_reason=DEFAULT,
                     patch_stream_usage=DEFAULT,
                     patch_huggingface_token_bytes=DEFAULT,
@@ -655,6 +663,83 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                     build_upstream_runtime.main()
                 calls["run"].assert_not_called()
 
+    def test_source_carries_apply_once_and_are_verified_before_bazel(self) -> None:
+        workspace = (
+            litert_workspace(LITERT_REF, LITERT_ARCHIVE_SHA256)
+            + declare_patched_xnnpack(f'TENSORFLOW_REF = "{TENSORFLOW_REF}"\n' + TENSORFLOW_ARCHIVE + ")\n")
+            + ML_DRIFT_WORKSPACE
+            + f'"{build_upstream_runtime.ZLIB_GITHUB_MIRROR_URL}"\n'
+        )
+        for platform in PLATFORMS:
+            stock, prepared = source_carry_state.expected_source_digests(platform, TAG)
+            for is_prepared, digests in ((True, prepared), (False, stock)):
+                with (
+                    self.subTest(platform=platform, prepared=is_prepared),
+                    tempfile.TemporaryDirectory() as temp,
+                    ExitStack() as mocks,
+                ):
+                    root = Path(temp)
+                    workspace_path = root / "WORKSPACE"
+                    workspace_path.write_text(workspace, encoding="utf-8")
+                    write_upstream_patch(root)
+                    write_digest_tree(root, digests)
+                    mocks.enter_context(patch.object(source_carry_state, "source_sha256", bytes.decode))
+                    appliers = {
+                        carry: mocks.enter_context(patch.object(build_upstream_runtime, name))
+                        for carry, name in APPLIERS.items()
+                    }
+                    mocks.enter_context(patch.object(
+                        build_upstream_runtime, "materialize_git_lfs_libraries", return_value=0,
+                    ))
+                    bazel = mocks.enter_context(patch.object(
+                        build_upstream_runtime, "bazel_command", side_effect=RuntimeError("Bazel reached"),
+                    ))
+                    arch = "x64" if platform in ("linux", "windows") else "arm64"
+                    with self.assertRaisesRegex(
+                        RuntimeError, "Bazel reached" if is_prepared else "requalify",
+                    ):
+                        build_upstream_runtime.build_runtime(root, platform, arch, TAG, None)
+
+                    self.assertEqual(bazel.called, is_prepared)
+                    expected = set() if is_prepared else set(source_carry_state.source_carry_order(platform))
+                    self.assertEqual({carry for carry, mock in appliers.items() if mock.called}, expected)
+                    expected_workspace = workspace
+                    if is_prepared and platform == "android":
+                        expected_workspace = workspace.replace(
+                            build_upstream_runtime.litert_patch_list(),
+                            build_upstream_runtime.litert_patch_list(npu=True),
+                        )
+                    self.assertEqual(workspace_path.read_text(encoding="utf-8"), expected_workspace)
+
+    def test_non_android_builds_refuse_the_android_npu_patch_list(self) -> None:
+        workspace = (
+            litert_workspace(LITERT_REF, LITERT_ARCHIVE_SHA256)
+            + declare_patched_xnnpack(f'TENSORFLOW_REF = "{TENSORFLOW_REF}"\n' + TENSORFLOW_ARCHIVE + ")\n")
+            + ML_DRIFT_WORKSPACE
+        ).replace(
+            build_upstream_runtime.litert_patch_list(),
+            build_upstream_runtime.litert_patch_list(npu=True),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "WORKSPACE").write_text(workspace, encoding="utf-8")
+            write_upstream_patch(root)
+            for platform in (None, "android"):
+                build_upstream_runtime.verify_carried_dependency_pins(root, TAG, platform)
+            for platform in PLATFORMS[1:]:
+                with (
+                    self.subTest(platform=platform),
+                    patch.object(
+                        build_upstream_runtime, "source_carries_prepared",
+                        side_effect=RuntimeError("reached source carries"),
+                    ) as verify_carries,
+                ):
+                    arch = "x64" if platform in ("linux", "windows") else "arm64"
+                    with self.assertRaisesRegex(RuntimeError, "fresh --source-root"):
+                        build_upstream_runtime.build_runtime(root, platform, arch, TAG, None)
+                    verify_carries.assert_not_called()
+                    self.assertEqual((root / "WORKSPACE").read_text(encoding="utf-8"), workspace)
+
     def test_litert_carry_postimages_fail_on_drift_or_missing_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             output_base = Path(temp) / "output_base"
@@ -753,6 +838,77 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             platform="android",
             arch="arm64",
         )
+
+
+@unittest.skipUnless(
+    os.environ.get("LITERT_LM_CARRY_SOURCE"),
+    "set the exact upstream source root to audit carry reruns",
+)
+class SourceRootRerunTest(unittest.TestCase):
+    def fresh(self, temp: str) -> Path:
+        source = Path(os.environ["LITERT_LM_CARRY_SOURCE"])
+        root = Path(temp) / "source"
+        paths = {
+            entry["source"] for entry in source_patch_manifest("v0.20.1")
+            if "@" not in entry["source"]
+        }
+        paths.update(("WORKSPACE", build_upstream_runtime.UPSTREAM_LITERT_PATCH.as_posix()))
+        for path in paths:
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source / path, root / path)
+        build_upstream_runtime.patch_upstream_workspace(
+            root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True,
+        )
+        return root
+
+    def prepare(self, root: Path, platform: str, message: str = "Bazel reached") -> None:
+        arch = "x64" if platform in ("linux", "windows") else "arm64"
+        with (
+            patch.object(build_upstream_runtime, "materialize_git_lfs_libraries", return_value=0),
+            patch.object(
+                build_upstream_runtime, "bazel_command", side_effect=RuntimeError("Bazel reached"),
+            ),
+            self.assertRaisesRegex(RuntimeError, message),
+        ):
+            build_upstream_runtime.build_runtime(root, platform, arch, "v0.20.1", None)
+
+    def snapshot(self, root: Path) -> dict[str, bytes]:
+        return {
+            path.relative_to(root).as_posix(): path.read_bytes()
+            for path in root.rglob("*") if path.is_file()
+        }
+
+    def test_rerun_reaches_bazel_without_touching_the_tree(self) -> None:
+        for platform in ("android", "ios", "linux", "macos", "windows"):
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as temp:
+                root = self.fresh(temp)
+                self.prepare(root, platform)
+                prepared = self.snapshot(root)
+                self.prepare(root, platform)
+                self.assertEqual(self.snapshot(root), prepared)
+
+    def test_reused_trees_are_refused_untouched(self) -> None:
+        for have, want in (
+            ("android", "linux"), ("linux", "android"), ("linux", "windows"),
+            ("windows", "macos"), ("android", "windows"), ("windows", "android"),
+        ):
+            with self.subTest(have=have, want=want), tempfile.TemporaryDirectory() as temp:
+                root = self.fresh(temp)
+                self.prepare(root, have)
+                prepared = self.snapshot(root)
+                self.prepare(root, want, "fresh --source-root")
+                self.assertEqual(self.snapshot(root), prepared)
+        for platform in ("android", "ios", "linux", "macos", "windows"):
+            with self.subTest(interrupted=platform), tempfile.TemporaryDirectory() as temp:
+                root = self.fresh(temp)
+                with patch.object(
+                    build_upstream_runtime, "patch_huggingface_token_bytes",
+                    side_effect=RuntimeError("interrupted"),
+                ):
+                    self.prepare(root, platform, "interrupted")
+                partial = self.snapshot(root)
+                self.prepare(root, platform, "fresh --source-root")
+                self.assertEqual(self.snapshot(root), partial)
 
 
 if __name__ == "__main__":

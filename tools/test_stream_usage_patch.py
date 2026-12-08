@@ -148,6 +148,7 @@ class StreamUsagePatchTest(unittest.TestCase):
                      patch.object(build_upstream_runtime, "apply_android_gpu_safety"), \
                      patch.object(build_upstream_runtime, "patch_android_automatic_gpu"), \
                      patch.object(build_upstream_runtime, "patch_upstream_workspace"), \
+                     patch.object(build_upstream_runtime, "source_carries_prepared", return_value=False), \
                      patch.object(build_upstream_runtime, "patch_asr_untimed_overlap"), \
                      patch.object(build_upstream_runtime, "patch_stream_finish_reason",
                                   side_effect=lambda *_: order.append("finish")), \

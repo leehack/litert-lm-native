@@ -170,6 +170,7 @@ class StreamProxyCallbackAbiTest(unittest.TestCase):
                         "fetch_audited_archives",
                     ):
                         mocks.enter_context(patch.object(build_upstream_runtime, name))
+                    mocks.enter_context(patch.object(build_upstream_runtime, "source_carries_prepared", return_value=False))
                     mocks.enter_context(patch.object(build_upstream_runtime, "materialize_git_lfs_libraries", return_value=0))
                     mocks.enter_context(patch.object(build_upstream_runtime, "prepare_bridge_package", return_value=[]))
                     mocks.enter_context(patch.object(build_upstream_runtime, "bazel_command", return_value=["bazel"]))

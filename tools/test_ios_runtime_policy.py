@@ -36,6 +36,7 @@ class IosSourcePolicyTest(unittest.TestCase):
                 gate.write_text(text)
                 with (patch.object(builder, "materialize_git_lfs_libraries", return_value=0),
                       patch.object(builder, "verify_carried_dependency_pins"),
+                      patch.object(builder, "source_carries_prepared", return_value=False),
                       patch.object(builder, "patch_asr_untimed_overlap"),
                       patch.object(builder, "patch_stream_finish_reason"),
                       patch.object(builder, "patch_stream_usage"),

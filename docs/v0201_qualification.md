@@ -40,6 +40,7 @@ the patched shader and carry postimages.
 | Android automatic GPU and Qwen3 preflight | Keep. The executor BUILD file receives the automatic-GPU patch before the NPU placement patch. |
 | Android Dawn | Keep both checksum-pinned rollback libraries pending Pixel Mali qualification. Validate the linked runtime's imports against the packaged libraries' exports. |
 | ASR overlap, Hugging Face grammar, Windows C API file descriptor | Keep the previous source patches. |
+| Source-root reuse | Apply in-tree carries to stock sources in the order declared in [`tools/source_carry_state.py`](../tools/source_carry_state.py). Android applies automatic GPU, ASR overlap, finish reasons, usage, NPU observation, resolved NPU settings, Hugging Face token bytes, and Qwen3 GPU preflight. iOS, Linux, and macOS apply ASR overlap, finish reasons, usage, Hugging Face token bytes, and Qwen3 GPU preflight. Windows applies those five followed by the file-descriptor carry. Reuse a tree at the requested platform's postimages and refuse partial or incompatible trees. |
 | Linux XNNPACK fresh cache | Keep and repin the LiteRT cache files. |
 | XNNPACK PF32 and PQS8/QC4W | Keep in order. The new XNNPACK commit changes `gemm-config.c` digests. The three PF32 kernel files retain their digests. |
 | Windows TensorFlow Android rules | Use TensorFlow's `build_bazel_rules_android` v0.1.1 declaration. It has no repository shell edits. The Windows PR lane builds from cold cache. |
