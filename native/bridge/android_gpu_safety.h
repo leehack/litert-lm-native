@@ -8,7 +8,8 @@
 namespace litert_lm_native {
 constexpr uint64_t kQwen3FixtureSize = 614236160;
 constexpr uint64_t kQwen3ConstantBytes = 155582464;
-enum class FixtureIdentity { kOther, kQwen3, kUnreadable };
+constexpr uint64_t kQwen35Int8FixtureSize = 963184864;
+enum class FixtureIdentity { kOther, kQwen3, kQwen35Int8, kUnreadable };
 struct GpuFacts {
   uint32_t vendor;
   uint32_t device;

@@ -188,6 +188,36 @@ It remains an unsupported device/model row; keep the runtime failure explicit
 and do not call the v0.17 control a pass. Missing minimum-iOS execution evidence
 remains a qualification limit. Hosted CPU checks do not close these gaps.
 
+## Qwen3.5 0.8B int8 on Pixel 9 Pro (v0.20.1-3)
+
+On 2026-11-08 a Pixel 9 Pro (`caiman-35`, API 35, Mali-G715) aborted the app
+while creating a GPU engine for `Qwen3.5-0.8B_int8.litertlm` on v0.20.1-2
+(OpenCL; [#152](https://github.com/leehack/litert-lm-native/issues/152),
+[llamadart#2946](https://github.com/leehack/llamadart/issues/2946)).
+The model's GPU graph compiles into 12 ML Drift inference contexts, 10 of
+them with 22,698 to 37,029 GPU nodes. Each context leaves roughly 230 MB of
+small host heap objects; Scudo exhausts its primary regions while the 9th
+context is built and aborts with `internal map failure (error desc=Out of
+memory)`. An abort cannot be caught by the caller. The Galaxy S24 (Adreno 750)
+creates the same model, and the Pixel 9 Pro has more RAM than the S24, so the
+failure is not total device memory. The v0.17 Vulkan route ran out of memory on
+the same device, so the defect is not tied to one runtime generation.
+
+The preflight refuses the exact model before initialization when the single
+Vulkan device reports vendor `0x13B5` and device `0xB8A20000`, whatever the
+driver version, with `FAILED_PRECONDITION` and the message prefix
+`Android GPU safety restriction`. Incomplete or ambiguous Vulkan probes do not
+deny it: the model runs on Adreno 750, unlike the Qwen3 rule, which denies when
+it cannot establish the GPU.
+
+| Model | SHA-256 | Size (bytes) |
+| --- | --- | --- |
+| Qwen3.5 0.8B int8 | `684d4d34adf7176eb47f6026ff65c33d42584737254e5524a8d1ad62edc21b98` | 963184864 |
+
+The rule is wider than a driver pin because the heap footprint belongs to the
+graph, not to one driver build. Remove it once an upstream ML Drift release
+bounds per-context host memory and a Pixel 9 Pro run completes engine creation.
+
 ## OpenCL device record (v0.20.1-1)
 
 `v0.20.x` Android runtimes use OpenCL whenever the device has a GPU-type

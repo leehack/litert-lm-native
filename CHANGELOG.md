@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Refuse the exact Qwen3.5-0.8B int8 model on Pixel 9 Pro Mali-G715 GPUs (Vulkan 0x13B5/0xB8A20000, any driver) in the Android GPU safety preflight instead of aborting during engine creation (#152).
 - Re-pin LiteRT-LM v0.20.1 qualification to `e88157cd`, retire the superseded Windows ML Drift patch, and allow explicit rebuilds for qualified upstream tag moves.
 - Export a versioned engine slot so an engine whose creation outlives its owner is deleted instead of left alive at process exit (#150).
 - Report exact per-turn prompt and completion token counts, with an availability flag, through a versioned usage export (#91).

@@ -42,6 +42,54 @@ int main(int argc, char **argv) {
                               {true, {affected, affected}})
               .empty());
   assert(!Qwen3GpuRestriction(FixtureIdentity::kUnreadable, probe).empty());
+
+  const GpuFacts mali{0x13B5, 0xB8A20000u, 213909504u, 2147483648u};
+  const auto mali_restriction =
+      Qwen3GpuRestriction(FixtureIdentity::kQwen35Int8, {true, {mali}});
+  assert(mali_restriction.rfind("Android GPU safety restriction", 0) == 0);
+  assert(mali_restriction.find("684d4d34") != std::string::npos);
+  assert(mali_restriction.find("Use CPU") != std::string::npos);
+  assert(mali_restriction.find("2946") != std::string::npos);
+  for (uint32_t driver : {0u, 1u, 213909505u, 4294967295u}) {
+    auto other_driver = mali;
+    other_driver.driver = driver;
+    assert(!Qwen3GpuRestriction(FixtureIdentity::kQwen35Int8,
+                                {true, {other_driver}})
+                .empty());
+  }
+  for (int field = 0; field < 2; ++field) {
+    auto near = mali;
+    if (field == 0)
+      ++near.vendor;
+    if (field == 1)
+      ++near.device;
+    assert(Qwen3GpuRestriction(FixtureIdentity::kQwen35Int8, {true, {near}})
+               .empty());
+  }
+  const GpuFacts adreno{0x5143, 0x43051401, 2150604839u, 134217728};
+  assert(Qwen3GpuRestriction(FixtureIdentity::kQwen35Int8, {true, {adreno}})
+             .empty());
+  assert(Qwen3GpuRestriction(FixtureIdentity::kQwen35Int8, {}).empty());
+  assert(Qwen3GpuRestriction(FixtureIdentity::kQwen35Int8, {true, {}}).empty());
+  assert(Qwen3GpuRestriction(FixtureIdentity::kQwen35Int8, {false, {mali}})
+             .empty());
+  assert(Qwen3GpuRestriction(FixtureIdentity::kQwen35Int8, {true, {mali, mali}})
+             .empty());
+  assert(Qwen3GpuRestriction(FixtureIdentity::kOther, {true, {mali}}).empty());
+  assert(!Qwen3GpuRestriction(FixtureIdentity::kUnreadable, {true, {mali}})
+              .empty());
+  assert(IdentifyQwen3Bytes(nullptr, kQwen35Int8FixtureSize) ==
+         FixtureIdentity::kUnreadable);
+  {
+    void *other = mmap(nullptr, kQwen35Int8FixtureSize, PROT_READ,
+                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    assert(other != MAP_FAILED);
+    assert(IdentifyQwen3Bytes(other, kQwen35Int8FixtureSize) ==
+           FixtureIdentity::kOther);
+    assert(IdentifyQwen3Bytes(other, kQwen35Int8FixtureSize - 1) ==
+           FixtureIdentity::kOther);
+    munmap(other, kQwen35Int8FixtureSize);
+  }
   assert(IdentifyQwen3File(-1) == FixtureIdentity::kUnreadable);
   assert(IdentifyQwen3Bytes(nullptr, kQwen3FixtureSize) ==
          FixtureIdentity::kUnreadable);
