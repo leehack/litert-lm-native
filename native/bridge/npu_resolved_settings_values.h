@@ -5,7 +5,8 @@
 
 enum {
   // The specialized executor finished resolving its options, or the engine
-  // took the generic compiler-plugin path. When clear, every mask is 0.
+  // took the generic compiler-plugin path. Read the masks only when this
+  // flag is set.
   LITERT_LM_NATIVE_NPU_SETTINGS_FLAG_AVAILABLE = 1u << 0,
   // No TF_LITE_AUX section: the handwritten options below do not apply.
   LITERT_LM_NATIVE_NPU_SETTINGS_FLAG_GENERIC_PLUGIN_PATH = 1u << 1,
