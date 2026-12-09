@@ -89,6 +89,44 @@ directory. The NPU executor adds context save/restore and multi-token rollback.
 Tensor G6, Qualcomm, MediaTek, and Android GPU qualification are pending for
 this baseline.
 
+### Windows ML Drift anonymous file mapping (#154)
+
+Verified on GCE `w154-win-l4` (`asia-east1-a`, `g2-standard-8` + NVIDIA L4,
+Windows Server 2022 Datacenter `10.0.20348`, NVIDIA GRID `621.40` WDDM, Direct3D
+12) comparing `v0.20.1-3` (`LiteRtLm.dll` SHA-256
+`459c29a210cb6afa83e578fe17f4a71fbba3e80862471f2607511cdef51babb6`, pre-PR #156)
+against `v0.20.1-4` (`LiteRtLm.dll` SHA-256
+`e0a6278cd3efd2e57dd16ce95f91f81a9cb58ded50113ebf1789e63e331a06c0`, with
+`litert-windows-anonymous-mmap`). Both target LiteRT `28e1e805` and ran
+`Qwen3.5-0.8B_int8.litertlm` (SHA-256
+`684d4d34adf7176eb47f6026ff65c33d42584737254e5524a8d1ad62edc21b98`, golden
+prompt output `"\n1.\n2.\n3.\n4.\n5.\n6.\n7.\n8."`):
+
+- **Non-concurrent weight-cache growth (observer pins named section + view at
+  `734,611,504` bytes while process `A` grows the file to `751,913,928` bytes
+  and exits, then sequential process `B` loads with the `llamadart` lock
+  active):** `v0.20.1-3` `A` passed (`163.7 s`, exit `0`) while sequential `B`
+  failed (exit `1`; `Load()` could not map past the pinned section, fell back
+  to `StartBuild` `O_TRUNC`, and failed at `cache_builder.cc:111` with
+  `Invalid argument`). `v0.20.1-4` `A` (`167.3 s`) and sequential `B` (`168.6 s`)
+  both exited `0` (`2/2` passed, golden output, 0 `Access is denied`) because
+  `Load()` opened an anonymous mapping without falling back to `O_TRUNC`.
+- **Two-process cold shared cache (`B` +20 s, `llamadart` lock bypassed):**
+  `v0.20.1-3` failed 2/2 on `B` with `Could not map file (..._mldrift_weight_cache.bin): Access is denied.` (`mmap_handle.cc:165` → `cache_builder.cc:189`).
+  `v0.20.1-4` passed 2/2 (`4/4` processes returned golden output, 0 `Access is denied`; `3` and `4` `DATA_LOSS` program-cache warnings on `B` remain from upstream unlocked writes).
+- **Two-process cold cache with `llamadart` creation lock active (`v0.20.1-4`):**
+  passed `2/2` on explicit `cacheDir` and `2/2` on default next-to-model cache
+  (`0` `Access is denied`, golden output).
+- **Windows GPU validation profiles (`v0.20.1-4` portable bundle):**
+  `chat-litert-gpu` (`Qwen3-0.6B.litertlm`, SHA-256
+  `c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108`),
+  `qwen35-litert-gpu` (`Qwen3.5-0.8B_int8.litertlm`), and `gemma4-litert-gpu`
+  (`gemma-4-E2B-it.litertlm`, SHA-256
+  `181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c`) each passed
+  `17/17` functional cases (`0` FAIL/ERROR, `0` `Access is denied`, `0` Dawn
+  sync errors; `accelerator_evidence_missing` on Direct3D 12 per
+  [llamadart#1019](https://github.com/leehack/llamadart/issues/1019)).
+
 ## Workaround inventory
 
 This is the [#19](https://github.com/leehack/litert-lm-native/issues/19)
@@ -115,7 +153,7 @@ release provenance.
 | XNNPACK PQS8/QC4W SME2 opt-out ([#84](https://github.com/leehack/litert-lm-native/issues/84)) | `xnnpack-pqs8-qc4w-sme2` | [XNNPACK#11793](https://github.com/google/XNNPACK/issues/11793) open | A tagged release pins an XNNPACK with a single-row SME2 kernel and SME2 decode speed matches. |
 | Linux XNNPACK fresh cache ([#116](https://github.com/leehack/litert-lm-native/issues/116)) | `litert-xnnpack-fresh-cache` | Not yet reported to LiteRT; see [the facts below](#linux-xnnpack-cache-delete-stall) | A tagged LiteRT avoids the zero-length truncate on fresh caches or publishes caches atomically, and a cold Linux ext4 delete takes under 500 ms. |
 | Windows C API file descriptor macro | `windows-engine-fd` | v0.20.1 `c/engine.cc` still has an `#ifdef` inside a macro argument | Upstream removes the directive from the macro argument. |
-| Windows ML Drift anonymous file mapping | `litert-windows-anonymous-mmap` | Unposted LiteRT report tracked in [#154](https://github.com/leehack/litert-lm-native/issues/154) | A tagged LiteRT passes `nullptr` to `CreateFileMappingA` in `MMapHandle::Map`. |
+| Windows ML Drift anonymous file mapping ([#154](https://github.com/leehack/litert-lm-native/issues/154)) | `litert-windows-anonymous-mmap` | [LiteRT#12852](https://github.com/google-ai-edge/LiteRT/issues/12852) open | A tagged LiteRT passes `nullptr` to `CreateFileMappingA` in `MMapHandle::Map`. |
 
 Retired by v0.20.0 or v0.20.1: the iOS Metal accelerator framework path (static
 Metal is linked), spatial tensor staging (LiteRT `aa9e40cd`), and
