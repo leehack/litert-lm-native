@@ -8,6 +8,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from qualification_scope import select
+
 
 WORKFLOW_PATH = Path(__file__).resolve().parents[1] / '.github/workflows/pr_release_qualification.yml'
 WORKFLOW = WORKFLOW_PATH.read_text()
@@ -72,6 +74,15 @@ class QualificationSchedulingTest(unittest.TestCase):
         self.assertIn('--source-root asr-upstream --work-dir asr-qualification', asr)
         self.assertIn('--upstream-tag "$QUALIFICATION_UPSTREAM_TAG" --mutations', asr)
         self.assertNotIn('continue-on-error:', asr)
+
+    def test_asr_job_tests_select_native_qualification(self) -> None:
+        tests = set(re.findall(
+            r"(?:tools/|-p\s+)[\x27\x22]?(test_\w+\.py)\b", job('asr-compatibility'),
+        ))
+        self.assertTrue({'test_build_upstream_runtime.py', 'test_android_gpu_safety.py'} <= tests)
+        for name in sorted(tests):
+            with self.subTest(test=name):
+                self.assertEqual(select([f'tools/{name}'])['native'], 'true')
 
     def test_text_lora_smoke_is_required_for_qualification(self) -> None:
         release = WORKFLOW_PATH.with_name('native_release.yml').read_text()

@@ -19,6 +19,7 @@ class ScopeTest(unittest.TestCase):
     def test_full_matrix_preserved_for_shared_unknown_release_and_native(self):
         self.assertEqual(len(MATRIX),8)
         for paths in ([], ['native/bridge/litert_lm_bridge.c'], ['tools/build_upstream_runtime.py'],
+                      ['tools/test_build_upstream_runtime.py'], ['tools/test_android_gpu_safety.py'],
                       ['tools/prebuilt_overrides.py'], ['tools/package_release.py'],
                       ['tools/package_apple_xcframeworks.py'], ['.github/workflows/native_release.yml'],
                       ['.github/workflows/pr_release_qualification.yml'], ['new.lock'],
@@ -51,7 +52,7 @@ class ScopeTest(unittest.TestCase):
                 self.assertEqual(rows, release_rows)
 
     def test_known_tests_docs_only_and_platform_unions(self):
-        scope=select(['tools/test_build_upstream_runtime.py','docs/guide.md'])
+        scope=select(['tools/test_package_release.py','docs/guide.md'])
         self.assertEqual(scope['native'],'false')
         self.assertEqual(scope['qwen'],'false')
         for path,platform in [('tools/package_macos_runtime.py','macos'),('tools/macos_runtime_identity.py','macos'),('tools/package_ios_runtime.py','ios')]:
