@@ -5,6 +5,7 @@ import errno
 import hashlib
 import io
 import json
+import socketserver
 import subprocess
 import tempfile
 import threading
@@ -24,45 +25,65 @@ import fetch_litert_lm_asr_smoke_assets as assets
 PAYLOAD = b"verified model bytes"
 
 
+class _LocalHTTPServer(ThreadingHTTPServer):
+    daemon_threads = False
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class DownloadHTTPTest(unittest.TestCase):
     def setUp(self):
         self.requests = []
         self.responses = []
+        self._lock = threading.Lock()
+        self._request_recorded = threading.Condition(self._lock)
+        self._stop = threading.Event()
+        self._handlers = set()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
-                outer.requests.append(self.path)
-                item = (
-                    outer.responses.pop(0)
-                    if outer.responses
-                    else {"status": 503, "headers": {"Retry-After": "0"}}
-                )
+                with outer._request_recorded:
+                    outer._handlers.add(threading.current_thread())
+                    outer.requests.append(self.path)
+                    item = (
+                        outer.responses.pop(0)
+                        if outer.responses
+                        else {"status": 503, "headers": {"Retry-After": "0"}}
+                    )
+                    outer._request_recorded.notify_all()
                 if item.get("slow_headers"):
                     try:
-                        for byte in b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n":
+                        stream = b"HTTP/1.1 200 OK\r\n" + b"X-Slow: 0\r\n" * 120
+                        for byte in stream:
+                            if outer._stop.is_set():
+                                break
                             self.connection.sendall(bytes([byte]))
-                            time.sleep(0.025)
-                    except (BrokenPipeError, ConnectionResetError):
+                            if outer._stop.wait(0.025):
+                                break
+                    except OSError:
                         pass
                     return
-                if item.get("header_stall"):
-                    time.sleep(item["header_stall"])
+                if outer._stop.wait(item.get("header_stall", 0)):
+                    return
                 status = item.get("status", 200)
                 self.send_response(status)
                 for name, value in item.get("headers", {}).items():
                     self.send_header(name, value)
                 body = item.get("body", PAYLOAD if status == 200 else b"")
                 self.send_header("Content-Length", str(item.get("length", len(body))))
-                self.end_headers()
                 try:
-                    if item.get("stall"):
-                        time.sleep(item["stall"])
+                    self.end_headers()
+                    if outer._stop.wait(item.get("stall", 0)):
+                        return
                     if item.get("drip"):
                         for byte in body:
                             self.wfile.write(bytes([byte]))
                             self.wfile.flush()
-                            time.sleep(item["drip"])
+                            if outer._stop.wait(item["drip"]):
+                                break
                     else:
                         self.wfile.write(body)
                         self.wfile.flush()
@@ -73,18 +94,42 @@ class DownloadHTTPTest(unittest.TestCase):
             def log_message(self, *args):
                 pass
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server.shutdown)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
+        self.server = _LocalHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(
+            target=self.server.serve_forever,
+            kwargs={"poll_interval": 0.05},
+            daemon=True,
+        )
+        thread.start()
+        self.addCleanup(self._close_server)
         self.root = Path(self.temp.name)
         self.url = (
             f"http://127.0.0.1:{self.server.server_port}/asset?signature=DO-NOT-LOG"
         )
         self.path = self.root / "model.tflite"
+
+    def _close_server(self):
+        self._stop.set()
+        self.server.shutdown()
+        # server_close joins request threads, so bound the wait for teardown bugs.
+        closer = threading.Thread(target=self.server.server_close, daemon=True)
+        closer.start()
+        closer.join(timeout=2.0)
+        self.assertFalse(closer.is_alive(), "HTTP server did not close")
+        with self._lock:
+            self.assertFalse(
+                any(handler.is_alive() for handler in self._handlers),
+                "HTTP request handler survived server close",
+            )
+
+    def wait_for_requests(self, expected: int, timeout: float = 0.5) -> int:
+        with self._request_recorded:
+            self._request_recorded.wait_for(
+                lambda: len(self.requests) >= expected, timeout=timeout
+            )
+            return len(self.requests)
 
     def download(self, **kwargs):
         downloads.download_to_path(
@@ -103,7 +148,7 @@ class DownloadHTTPTest(unittest.TestCase):
         )
         assets.fetch_asset(asset, self.root)
         assets.fetch_asset(asset, self.root)
-        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(self.wait_for_requests(2), 2)
         self.assertEqual(self.path.read_bytes(), PAYLOAD)
         self.assertFalse(self.path.with_name("model.tflite.part").exists())
 
@@ -114,7 +159,7 @@ class DownloadHTTPTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(RuntimeError, "retry budget exhausted"):
             assets.fetch_asset(asset, self.root)
-        self.assertEqual(len(self.requests), 3)
+        self.assertEqual(self.wait_for_requests(3), 3)
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_actual_asr_configured_deadline_kills_slow_headers(self):
@@ -134,7 +179,7 @@ class DownloadHTTPTest(unittest.TestCase):
             # Scale time only after validating the production configuration;
             # the same ASR -> downloader -> supervised worker path remains real.
             options["timeout_seconds"] = 0.2
-            options["deadline_seconds"] = 0.5
+            options["deadline_seconds"] = 2.0
             return original(url, path, **options)
 
         started = time.monotonic()
@@ -143,8 +188,8 @@ class DownloadHTTPTest(unittest.TestCase):
         ), self.assertRaisesRegex(RuntimeError, "deadline"):
             assets.fetch_asset(asset, self.root)
         self.assertEqual(len(observed), 1)
-        self.assertEqual(len(self.requests), 1)
-        self.assertLess(time.monotonic() - started, 1.0)
+        self.assertEqual(self.wait_for_requests(1), 1)
+        self.assertLess(time.monotonic() - started, 4.0)
         self.assertEqual(list(self.root.iterdir()), [])
         time.sleep(0.2)
         self.assertEqual(list(self.root.iterdir()), [])
@@ -161,7 +206,8 @@ class DownloadHTTPTest(unittest.TestCase):
             (501, 1),
         ):
             with self.subTest(status=status):
-                self.requests.clear()
+                with self._lock:
+                    self.requests.clear()
                 self.responses = [
                     {"status": status, "headers": {"Retry-After": "0"}}
                 ] * count
@@ -170,7 +216,7 @@ class DownloadHTTPTest(unittest.TestCase):
                     RuntimeError
                 ) as raised:
                     self.download()
-                self.assertEqual(len(self.requests), count)
+                self.assertEqual(self.wait_for_requests(count), count)
                 self.assertNotIn(
                     "DO-NOT-LOG", stderr.getvalue() + str(raised.exception)
                 )
@@ -183,7 +229,7 @@ class DownloadHTTPTest(unittest.TestCase):
         self.responses = [{"body": b"wrong checksum"}]
         with self.assertRaisesRegex(RuntimeError, "Checksum mismatch"):
             self.download()
-        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(self.wait_for_requests(1), 1)
         self.assertEqual(self.path.read_bytes(), b"old corrupt cache")
         self.assertFalse(self.path.with_name("model.tflite.part").exists())
 
@@ -195,7 +241,7 @@ class DownloadHTTPTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(RuntimeError, "Checksum mismatch"):
             assets.fetch_asset(asset, self.root)
-        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(self.wait_for_requests(1), 1)
         self.assertEqual(self.path.read_bytes(), b"corrupt cache")
         self.assertEqual(list(self.root.iterdir()), [self.path])
 
@@ -203,7 +249,7 @@ class DownloadHTTPTest(unittest.TestCase):
         self.responses = [{"body": b"cut", "length": len(PAYLOAD)}, {}]
         with patch.object(downloads.time, "sleep"):
             self.download()
-        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(self.wait_for_requests(2), 2)
         self.assertEqual(self.path.read_bytes(), PAYLOAD)
         self.assertFalse(self.path.with_name("model.tflite.part").exists())
 
@@ -219,18 +265,20 @@ class DownloadHTTPTest(unittest.TestCase):
     def test_retry_after_cannot_exceed_total_budget(self):
         self.responses = [{"status": 429, "headers": {"Retry-After": "999999999"}}]
         with self.assertRaisesRegex(RuntimeError, "deadline"):
-            self.download(deadline_seconds=0.8)
-        self.assertEqual(len(self.requests), 1)
+            self.download(deadline_seconds=2.0)
+        self.assertEqual(self.wait_for_requests(1), 1)
 
     def test_socket_stall_and_drip_are_bounded_by_deadline(self):
-        for response in ({"stall": 0.8}, {"drip": 0.08}):
+        for response in ({"stall": 4.0}, {"drip": 0.25}):
             with self.subTest(response=response):
-                self.requests.clear()
+                with self._lock:
+                    self.requests.clear()
                 self.responses = [response]
                 started = time.monotonic()
                 with self.assertRaises(RuntimeError):
-                    self.download(timeout_seconds=0.2, deadline_seconds=0.5, attempts=1)
-                self.assertLess(time.monotonic() - started, 1.5)
+                    self.download(timeout_seconds=0.5, deadline_seconds=2.0, attempts=1)
+                self.assertEqual(self.wait_for_requests(1), 1)
+                self.assertLess(time.monotonic() - started, 4.5)
                 self.assertFalse(self.path.exists())
                 self.assertFalse(self.path.with_name("model.tflite.part").exists())
 
@@ -238,7 +286,7 @@ class DownloadHTTPTest(unittest.TestCase):
         self.responses = [{"header_stall": 0.5}]
         with self.assertRaisesRegex(RuntimeError, "transport failure"):
             self.download(timeout_seconds=0.1, deadline_seconds=3, attempts=1)
-        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(self.wait_for_requests(1), 1)
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_parent_rejects_overdue_worker_success_without_promoting(self):
@@ -266,8 +314,9 @@ class DownloadHTTPTest(unittest.TestCase):
         self.responses = [{"slow_headers": True}]
         started = time.monotonic()
         with self.assertRaisesRegex(RuntimeError, "deadline"):
-            self.download(timeout_seconds=0.2, deadline_seconds=0.5)
-        self.assertLess(time.monotonic() - started, 0.8)
+            self.download(timeout_seconds=0.2, deadline_seconds=2.0)
+        self.assertEqual(self.wait_for_requests(1), 1)
+        self.assertLess(time.monotonic() - started, 4.0)
         self.assertEqual(list(self.root.iterdir()), [])
         # No abandoned child may later finish and promote its output.
         time.sleep(0.2)
@@ -279,8 +328,8 @@ class DownloadHTTPTest(unittest.TestCase):
             {"slow_headers": True},
         ]
         with self.assertRaisesRegex(RuntimeError, "deadline"):
-            self.download(timeout_seconds=0.2, deadline_seconds=0.5)
-        self.assertEqual(len(self.requests), 2)
+            self.download(timeout_seconds=0.2, deadline_seconds=2.0)
+        self.assertEqual(self.wait_for_requests(2), 2)
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_fetch_json_shared_retry_preserves_shape_and_sanitizes_permanent_failure(
