@@ -3,6 +3,7 @@
 
 #include <array>
 #include <climits>
+#include <cstdarg>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -15,6 +16,29 @@ namespace {
 
 bool fail_map_view = false;
 unsigned invalid_close_calls = 0;
+std::pair<DWORD, DWORD> format_message_counts;
+
+DWORD HandleCount() {
+  DWORD count = 0;
+  if (!::GetProcessHandleCount(::GetCurrentProcess(), &count)) {
+    throw std::runtime_error("GetProcessHandleCount failed");
+  }
+  return count;
+}
+
+DWORD WINAPI TestFormatMessageA(DWORD flags, LPCVOID source, DWORD message_id,
+                                DWORD language_id, LPSTR buffer, DWORD size,
+                                va_list* arguments) {
+  const DWORD incoming_error = ::GetLastError();
+  const DWORD before = HandleCount();
+  ::SetLastError(incoming_error);
+  const DWORD written = ::FormatMessageA(flags, source, message_id, language_id,
+                                         buffer, size, arguments);
+  const DWORD outgoing_error = ::GetLastError();
+  format_message_counts = {before, HandleCount()};
+  ::SetLastError(outgoing_error);
+  return written;
+}
 
 LPVOID WINAPI TestMapViewOfFile(HANDLE mapping, DWORD access, DWORD offset_high,
                                 DWORD offset_low, SIZE_T size) {
@@ -45,6 +69,10 @@ BOOL WINAPI TestCloseHandle(HANDLE handle) {
 #undef CloseHandle
 #undef MapViewOfFile
 
+#define FormatMessageA TestFormatMessageA
+#include "ml_drift_delegate/delegate/serialization_weight_cache/windows_util.cc"
+#undef FormatMessageA
+
 namespace {
 
 using ml_drift::MMapHandle;
@@ -69,14 +97,6 @@ void ExpectCount(std::string_view test, DWORD actual, DWORD expected) {
               << ", observed " << actual << '\n';
     regression_found = true;
   }
-}
-
-DWORD HandleCount() {
-  DWORD count = 0;
-  if (!::GetProcessHandleCount(::GetCurrentProcess(), &count)) {
-    throw std::runtime_error("GetProcessHandleCount failed");
-  }
-  return count;
 }
 
 void WritePayload(const char* path, std::string_view payload) {
@@ -162,21 +182,64 @@ void SwapMoveAssignAndTakeOwnership() {
               before);
 }
 
+void WarmUpFailedViewErrorReporting() {
+  struct HandleSample {
+    DWORD before;
+    std::pair<DWORD, DWORD> format_message;
+    DWORD after_error_string;
+    DWORD after_status;
+  };
+  std::array<HandleSample, 2> samples;
+  for (auto& sample : samples) {
+    sample.before = HandleCount();
+    ::SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+    const auto error = ml_drift::GetLastErrorString();
+    sample.format_message = format_message_counts;
+    sample.after_error_string = HandleCount();
+    const auto status = absl::InternalError(
+        absl::StrCat("Could not map file ('", kPathA, "'): ", error));
+    Require(!status.ok(), "error reporting warm-up did not produce an error");
+    sample.after_status = HandleCount();
+  }
+  for (const auto& sample : samples) {
+    std::cout << "Error reporting handles: " << sample.before
+              << ", FormatMessageA " << sample.format_message.first << " -> "
+              << sample.format_message.second << ", after GetLastErrorString "
+              << sample.after_error_string << ", after status "
+              << sample.after_status << '\n';
+  }
+  ExpectCount("repeated error reporting handle count",
+              samples.back().after_status, samples.back().before);
+}
+
+void RequireFailedView() {
+  MMapHandle handle;
+  const auto status = handle.Map(kPathA, 1);
+  Require(!status.ok() && status.message().find("Could not map file") !=
+                              std::string_view::npos,
+          "injection did not reach the MapViewOfFile failure path");
+  Require(!handle.IsMapped() && handle.data() == nullptr && handle.size() == 0,
+          "failed Map did not reset the mapping state");
+}
+
 void FailedViewClosesMapping() {
+  // Initialize error reporting without opening a mapping so the first actual
+  // Map failure is included in the leak check.
+  WarmUpFailedViewErrorReporting();
   const DWORD before = HandleCount();
   fail_map_view = true;
-  for (unsigned i = 0; i < kIterations; ++i) {
-    MMapHandle handle;
-    const auto status = handle.Map(kPathA, 1);
-    Require(!status.ok() && status.message().find("Could not map file") !=
-                                std::string_view::npos,
-            "injection did not reach the MapViewOfFile failure path");
-    Require(
-        !handle.IsMapped() && handle.data() == nullptr && handle.size() == 0,
-        "failed Map did not reset the mapping state");
+  RequireFailedView();
+  const DWORD after_first = HandleCount();
+  for (unsigned i = 1; i < kIterations; ++i) {
+    RequireFailedView();
   }
   fail_map_view = false;
-  ExpectCount("failed MapViewOfFile handle count", HandleCount(), before);
+  const DWORD after_all = HandleCount();
+  std::cout << "Failed view handles: before " << before << ", after first "
+            << after_first << ", after " << kIterations << " attempts "
+            << after_all << '\n';
+  ExpectCount("first failed MapViewOfFile handle count", after_first, before);
+  ExpectCount("failed MapViewOfFile handle count", after_all, before);
 }
 
 void NullAndDoubleUnMap() {

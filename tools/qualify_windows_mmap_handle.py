@@ -120,23 +120,33 @@ def compile_and_run(
             "/I", str(TEST_DIR / "shim"), "/I", str(variant),
             str(TEST_DIR / "mmap_handle_windows_test.cc"),
             str(variant / SOURCE_DIR / "file_util.cc"),
-            str(variant / SOURCE_DIR / "windows_util.cc"),
             f"/Fe:{binary}",
         ],
         cwd=variant, env=env, check=True, timeout=120,
     )
-    result = subprocess.run(
-        [str(binary)], cwd=variant, env=env, capture_output=True, text=True, timeout=30,
-    )
-    print(f"{variant.name}: exit {result.returncode}", flush=True)
-    print(result.stdout + result.stderr, end="", flush=True)
+    attempts = 1 if expected_regressions else 2
+    results = []
+    for attempt in range(1, attempts + 1):
+        result = subprocess.run(
+            [str(binary)], cwd=variant, env=env, capture_output=True, text=True, timeout=30,
+        )
+        print(f"{variant.name} (run {attempt}/{attempts}): exit {result.returncode}", flush=True)
+        print(result.stdout + result.stderr, end="", flush=True)
+        results.append(result)
+
     if expected_regressions:
+        result = results[0]
         if result.returncode != 1 or not all(
             marker in result.stderr for marker in expected_regressions
         ):
             raise RuntimeError(f"{variant.name}: expected lifecycle regressions {expected_regressions}")
     else:
-        result.check_returncode()
+        exits = [result.returncode for result in results]
+        if any(exits):
+            raise RuntimeError(
+                f"{variant.name}: expected exit 0 in both runs, got {exits}. "
+                "The patched control must pass before mutations."
+            )
 
 
 def qualify(source_root: Path, work_dir: Path, mutations: bool) -> None:
