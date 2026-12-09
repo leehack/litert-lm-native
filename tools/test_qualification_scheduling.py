@@ -8,6 +8,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from litert_source_pins import LITERT_REF
 from qualification_scope import select
 
 
@@ -83,6 +84,31 @@ class QualificationSchedulingTest(unittest.TestCase):
         for name in sorted(tests):
             with self.subTest(test=name):
                 self.assertEqual(select([f'tools/{name}'])['native'], 'true')
+
+    def test_build_requires_windows_mmap_handle_mutations_before_bazel(self) -> None:
+        build = job('build')
+        checkout_name = '      - name: Check out pinned LiteRT MMapHandle sources\n'
+        qualify_name = '      - name: Qualify Windows MMapHandle swap and leak fix\n'
+        bazel_name = '      - name: Build exact upstream LiteRT-LM runtime\n'
+        self.assertLess(build.index(checkout_name), build.index(qualify_name))
+        self.assertLess(build.index(qualify_name), build.index(bazel_name))
+        for name in (checkout_name, qualify_name):
+            step = build.split(name, 1)[1].split('      - ', 1)[0]
+            self.assertIn("if: matrix.platform == 'windows' && matrix.arch == 'x64'\n", step)
+            self.assertNotIn('continue-on-error:', step)
+            if name == checkout_name:
+                self.assertIn('repository: google-ai-edge/LiteRT\n', step)
+                self.assertIn(f'ref: {LITERT_REF}\n', step)
+                self.assertIn('path: litert-mmap-upstream\n', step)
+                self.assertIn('ml_drift_delegate/delegate/serialization_weight_cache\n', step)
+                self.assertIn('persist-credentials: false\n', step)
+            else:
+                script = step.split('        run: |\n', 1)[1].replace('\\\n', '')
+                self.assertEqual(script.split(), [
+                    'python3', 'tools/qualify_windows_mmap_handle.py',
+                    '--source-root', 'litert-mmap-upstream',
+                    '--work-dir', 'mmap-handle-qualification', '--mutations',
+                ])
 
     def test_text_lora_smoke_is_required_for_qualification(self) -> None:
         release = WORKFLOW_PATH.with_name('native_release.yml').read_text()
