@@ -1,0 +1,41 @@
+diff --git a/ml_drift_delegate/delegate/serialization_weight_cache/mmap_handle.cc b/ml_drift_delegate/delegate/serialization_weight_cache/mmap_handle.cc
+--- a/ml_drift_delegate/delegate/serialization_weight_cache/mmap_handle.cc
++++ b/ml_drift_delegate/delegate/serialization_weight_cache/mmap_handle.cc
+@@ -49,12 +49,15 @@ namespace ml_drift {
+ void swap(MMapHandle& a, MMapHandle& b) {
+   using std::swap;
+   swap(a.size_, b.size_);
+   swap(a.offset_, b.offset_);
+   swap(a.offset_page_adjustment_, b.offset_page_adjustment_);
+   swap(a.data_, b.data_);
++#if defined(_WIN32)
++  swap(a.file_mapping_, b.file_mapping_);
++#endif  // defined(_WIN32)
+ }
+ 
+ MMapHandle::~MMapHandle() { UnMap(); }
+ 
+ MMapHandle::MMapHandle(MMapHandle&& other) { swap(*this, other); }
+ 
+@@ -171,15 +174,18 @@ absl::Status MMapHandle::Map(const FileDescriptor& fd, const size_t offset,
+   return absl::OkStatus();
+ }
+ 
+ #if defined(_WIN32)
+ void MMapHandle::UnMap(uint8_t* data, size_t size,
+                        size_t offset_page_adjustment, HANDLE file_mapping) {
+-  if (!data) return;
+-  UnmapViewOfFile(data);
+-  CloseHandle(file_mapping);
++  if (data != nullptr) {
++    UnmapViewOfFile(data);
++  }
++  if (file_mapping != nullptr && file_mapping != INVALID_HANDLE_VALUE) {
++    CloseHandle(file_mapping);
++  }
+ }
+ #else   // defined(_WIN32)
+ void MMapHandle::UnMap(uint8_t* data, size_t size,
+                        size_t offset_page_adjustment) {
+   if (!data) return;
+   munmap(data, size + offset_page_adjustment);

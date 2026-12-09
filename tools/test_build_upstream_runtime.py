@@ -283,6 +283,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 'patches = ["@//third_party/litert:litert.patch", '
                 '"@//bridge:litert_xnnpack_fresh_cache_v020.patch", '
                 '"@//bridge:litert_windows_anonymous_mmap_v0201.patch", '
+                '"@//bridge:litert_windows_mmap_handle_v0201.patch", '
                 '"@//bridge:npu_placement_litert_v020.patch", '
                 '"@//bridge:litert_opencl_device_record_v0201.patch"],', text,
             )
@@ -770,7 +771,8 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 FRESH_CACHE_SOURCES={name: sources[name] for name in build_upstream_runtime.FRESH_CACHE_SOURCES},
                 OPENCL_DEVICE_RECORD_SOURCES={
                     name: sources[name] for name in build_upstream_runtime.OPENCL_DEVICE_RECORD_SOURCES},
-                WINDOWS_ANONYMOUS_MMAP_SOURCES={mmap_source: sources[mmap_source]},
+                WINDOWS_ANONYMOUS_MMAP_SOURCES={mmap_source: ("", "0" * 64)},
+                WINDOWS_MMAP_HANDLE_SOURCES={mmap_source: sources[mmap_source]},
             ):
                 build_upstream_runtime.verify_litert_carry_postimages(source_root, npu=True)
                 build_upstream_runtime.verify_litert_carry_postimages(source_root)

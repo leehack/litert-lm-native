@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix Windows ML Drift MMapHandle swap ownership and file-mapping handle leak on MapViewOfFile failure (#159).
 - Let build_upstream_runtime.py --source-root reuse a tree it already prepared for the same platform, and refuse partially patched or other-platform trees with a fresh --source-root error (#147).
 - Use anonymous Windows file mappings so ML Drift can read a grown weight cache while an earlier engine still holds a mapping (#154).
 - Clarify that NPU resolved-settings masks require the availability flag (#146).

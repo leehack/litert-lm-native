@@ -57,7 +57,7 @@ class PackageReleaseTest(unittest.TestCase):
                              + ["xnnpack-pf32-sme2"] * 4 + ["xnnpack-pqs8-qc4w-sme2"]
                              + ["huggingface-token-bytes"] * 6
                              + ["litert-opencl-device-record"]
-                             + ["litert-windows-anonymous-mmap"]
+                             + ["litert-windows-anonymous-mmap", "litert-windows-mmap-handle"]
                              + ["litert-xnnpack-fresh-cache"] * 2)
             finish_records = [r for r in records if r["id"] == "stream-finish-reason"]
             finish_reason_sha256 = hashlib.sha256(

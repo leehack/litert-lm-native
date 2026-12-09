@@ -46,6 +46,7 @@ the patched shader and carry postimages.
 | Windows TensorFlow Android rules | Use TensorFlow's `build_bazel_rules_android` v0.1.1 declaration. It has no repository shell edits. The Windows PR lane builds from cold cache. |
 | Windows ML Drift Vulkan version initialization | Retire the owner carry. Upstream `e88157cd` applies the identical `static_cast<uint32_t>(-1)` fix. The Windows build verifies the archive pin, upstream command, Bazel output tree hash, and header postimage. |
 | Windows ML Drift anonymous file mapping | Add ([#154](https://github.com/leehack/litert-lm-native/issues/154)). Map the current size of the weight-cache file even if a live engine still holds a smaller mapping. |
+| Windows ML Drift MMapHandle swap and leak | Add ([#159](https://github.com/leehack/litert-lm-native/issues/159)). Swap `file_mapping_` with the view and close it even when `MapViewOfFile` fails. Apply after the anonymous mapping carry. |
 | Spatial tensor staging | Retire the owner backport. LiteRT 2.4.1 includes [`aa9e40cd`](https://github.com/google-ai-edge/LiteRT/commit/aa9e40cd5e2d892b3a5d8579a7ec6faa696e321e). The build verifies the WebGPU and Vulkan source digests. |
 
 ## Spatial-staging comparison
@@ -127,6 +128,13 @@ prompt output `"\n1.\n2.\n3.\n4.\n5.\n6.\n7.\n8."`):
   sync errors; `accelerator_evidence_missing` on Direct3D 12 per
   [llamadart#1019](https://github.com/leehack/llamadart/issues/1019)).
 
+### Windows ML Drift mapping handle ownership (#159)
+
+Before Bazel, the Windows x64 PR job compiles the pinned ML Drift mapping
+sources with MSVC. The qualifier uses real Win32 mappings and handle counts.
+It requires the anonymous-mapping-only baseline to fail, both carries
+together to pass, and each individual lifecycle regression to fail.
+
 ## Workaround inventory
 
 This is the [#19](https://github.com/leehack/litert-lm-native/issues/19)
@@ -154,6 +162,7 @@ release provenance.
 | Linux XNNPACK fresh cache ([#116](https://github.com/leehack/litert-lm-native/issues/116)) | `litert-xnnpack-fresh-cache` | Not yet reported to LiteRT; see [the facts below](#linux-xnnpack-cache-delete-stall) | A tagged LiteRT avoids the zero-length truncate on fresh caches or publishes caches atomically, and a cold Linux ext4 delete takes under 500 ms. |
 | Windows C API file descriptor macro | `windows-engine-fd` | v0.20.1 `c/engine.cc` still has an `#ifdef` inside a macro argument | Upstream removes the directive from the macro argument. |
 | Windows ML Drift anonymous file mapping ([#154](https://github.com/leehack/litert-lm-native/issues/154)) | `litert-windows-anonymous-mmap` | [LiteRT#12852](https://github.com/google-ai-edge/LiteRT/issues/12852) open | A tagged LiteRT passes `nullptr` to `CreateFileMappingA` in `MMapHandle::Map`. |
+| Windows ML Drift MMapHandle swap and leak ([#159](https://github.com/leehack/litert-lm-native/issues/159)) | `litert-windows-mmap-handle` | Tracked in the owner repository | A tagged LiteRT swaps `file_mapping_` with the view, closes it when the view is null, and passes the Windows MMapHandle qualifier. |
 
 Retired by v0.20.0 or v0.20.1: the iOS Metal accelerator framework path (static
 Metal is linked), spatial tensor staging (LiteRT `aa9e40cd`), and

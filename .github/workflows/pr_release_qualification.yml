@@ -207,6 +207,27 @@ jobs:
             .bazel-output-root
           key: bazel-${{ runner.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ env.QUALIFICATION_UPSTREAM_COMMIT }}-${{ hashFiles('tools/build_upstream_runtime.py') }}
 
+      - name: Check out pinned LiteRT MMapHandle sources
+        if: matrix.platform == 'windows' && matrix.arch == 'x64'
+        uses: actions/checkout@v6
+        with:
+          repository: google-ai-edge/LiteRT
+          ref: 28e1e805d5abc7ecd1951f8cf0fbde739cd6f709
+          path: litert-mmap-upstream
+          sparse-checkout: |
+            ml_drift_delegate/delegate/serialization_weight_cache
+          lfs: false
+          persist-credentials: false
+
+      - name: Qualify Windows MMapHandle swap and leak fix
+        if: matrix.platform == 'windows' && matrix.arch == 'x64'
+        shell: bash
+        run: |
+          python3 tools/qualify_windows_mmap_handle.py \
+            --source-root litert-mmap-upstream \
+            --work-dir mmap-handle-qualification \
+            --mutations
+
       - name: Build exact upstream LiteRT-LM runtime
         shell: bash
         env:

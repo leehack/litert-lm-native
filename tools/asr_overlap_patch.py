@@ -8,6 +8,7 @@ from android_gpu_safety_patch import manifest as android_gpu_safety_manifest
 from huggingface_token_bytes_patch import token_bytes_patch_manifest
 from litert_opencl_device_record_patch import opencl_device_record_patch_manifest
 from litert_windows_anonymous_mmap_patch import windows_anonymous_mmap_patch_manifest
+from litert_windows_mmap_handle_patch import windows_mmap_handle_patch_manifest
 from litert_xnnpack_fresh_cache_patch import fresh_cache_patch_manifest
 from npu_placement_patch import manifest as npu_placement_manifest
 from npu_resolved_settings_patch import manifest as npu_resolved_settings_manifest
@@ -57,4 +58,5 @@ def source_patch_manifest(compatibility_tag: str) -> list[dict]:
         *token_bytes_patch_manifest(compatibility_tag),
         *opencl_device_record_patch_manifest(compatibility_tag),
         *windows_anonymous_mmap_patch_manifest(compatibility_tag),
+        *windows_mmap_handle_patch_manifest(compatibility_tag),
         *fresh_cache_patch_manifest(compatibility_tag)]
