@@ -223,6 +223,8 @@ permission.
 Pull-request builds restore matching Bazel caches from the default branch by
 target, upstream commit and build-script hash. A miss builds from scratch.
 Pull requests do not save Bazel caches. Native release builds populate them.
+Dispatch [Warm Main Bazel Caches](.github/workflows/warm_bazel_cache.yml) on `main`
+to populate the caches for the three macOS runner targets on an exact-key miss.
 
 Pull-request qualification targets upstream `v0.20.1` at
 `e88157cd09316fbc8d55956c9e46a05c61c31f42`. Consumers must admit C API

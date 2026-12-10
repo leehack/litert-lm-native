@@ -1,0 +1,147 @@
+name: Warm Main Bazel Caches
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: macOS runner target to warm
+        type: choice
+        required: false
+        default: all
+        options:
+          - all
+          - macos-arm64
+          - ios-arm64
+          - ios-arm64-sim
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-bazel-cache-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      upstream_tag: ${{ steps.target.outputs.upstream_tag }}
+      upstream_commit: ${{ steps.target.outputs.upstream_commit }}
+      matrix: ${{ steps.target.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require main branch
+        run: '[ "$GITHUB_REF" = "refs/heads/main" ]'
+      - name: Resolve qualification target and macOS matrix
+        id: target
+        env:
+          TARGET: ${{ inputs.target }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+
+          from tools.qualification_scope import MATRIX
+
+          workflow = Path('.github/workflows/pr_release_qualification.yml').read_text()
+          pins = []
+          for name in ('QUALIFICATION_UPSTREAM_TAG', 'QUALIFICATION_UPSTREAM_COMMIT'):
+              values = re.findall(rf'^  {name}: (\S+)$', workflow, re.M)
+              if len(values) != 1:
+                  raise SystemExit(f'Expected a single {name} in PR qualification')
+              pins.append(values[0])
+          tag, commit = pins
+          subprocess.run([
+              sys.executable, 'tools/verify_qualification_source.py',
+              '--tag', tag, '--commit', commit,
+          ], check=True)
+
+          target = os.environ['TARGET']
+          rows = [row for row in MATRIX if row['os'] == 'macos-latest' and (
+              target == 'all' or target == f'{row["platform"]}-{row["arch"]}'
+          )]
+          if not rows:
+              raise SystemExit('No macOS runner targets matched the dispatch input')
+          with Path(os.environ['GITHUB_OUTPUT']).open('a', encoding='utf-8') as output:
+              output.write(f'upstream_tag={tag}\nupstream_commit={commit}\n')
+              output.write(f'matrix={json.dumps({"include": rows})}\n')
+          PY
+
+  warm:
+    needs: resolve
+    name: Warm cache (${{ matrix.platform }}-${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check Bazel cache
+        id: bazel-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/.cache/bazelisk
+            ~/Library/Caches/bazelisk
+            .bazel-output-root
+          key: bazel-${{ runner.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ needs.resolve.outputs.upstream_commit }}-${{ hashFiles('tools/build_upstream_runtime.py') }}
+      - name: Set up Node.js for Bazelisk fallback
+        if: steps.bazel-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build exact upstream LiteRT-LM runtime
+        if: steps.bazel-cache.outputs.cache-hit != 'true'
+        env:
+          BAZEL_OUTPUT_USER_ROOT: ${{ matrix.bazel_output_root }}
+          UPSTREAM_TAG: ${{ needs.resolve.outputs.upstream_tag }}
+          UPSTREAM_COMMIT: ${{ needs.resolve.outputs.upstream_commit }}
+        run: |
+          python3 tools/build_upstream_runtime.py \
+            --upstream-tag "$UPSTREAM_TAG" \
+            --upstream-ref "$UPSTREAM_COMMIT" \
+            --platform "${{ matrix.platform }}" \
+            --arch "${{ matrix.arch }}" \
+            --jobs "${{ matrix.jobs }}"
+      - name: Save Bazel cache
+        if: steps.bazel-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/.cache/bazelisk
+            ~/Library/Caches/bazelisk
+            .bazel-output-root
+          key: bazel-${{ runner.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ needs.resolve.outputs.upstream_commit }}-${{ hashFiles('tools/build_upstream_runtime.py') }}
+      - name: Look up the saved Bazel cache
+        id: saved-cache
+        if: steps.bazel-cache.outputs.cache-hit != 'true'
+        # cache/save can warn about a failed upload and still exit successfully.
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/.cache/bazelisk
+            ~/Library/Caches/bazelisk
+            .bazel-output-root
+          key: bazel-${{ runner.os }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ needs.resolve.outputs.upstream_commit }}-${{ hashFiles('tools/build_upstream_runtime.py') }}
+          lookup-only: true
+      - name: Require an exact cache hit after saving
+        if: steps.bazel-cache.outputs.cache-hit != 'true'
+        env:
+          SAVED_CACHE_HIT: ${{ steps.saved-cache.outputs.cache-hit }}
+        run: test "$SAVED_CACHE_HIT" = "true"
