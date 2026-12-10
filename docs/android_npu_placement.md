@@ -91,3 +91,24 @@ cache update, 3 handwritten per-layer embeddings, 4 non-greedy sampling.
 The runtime keeps upstream defaults and logs a warning when a model has no
 `LlmNpuExecutorMetadata`. Resolved settings describe executor configuration,
 not hardware placement; use the placement results above for that.
+
+## v0.20.1-5 hardware qualification
+
+The shipped Android arm64 runtime passed direct C ABI placement and turn
+progress checks with LiteRT NPU dispatch 2.4.1 on these device and bundle pairs.
+The runs verified NPU participation. CPU partition coverage remains unknown.
+
+| Device | SoC | Passing bundle |
+| --- | --- | --- |
+| Pixel 11 Pro | Tensor G6 | Gemma 4 E2B G6 |
+| Pixel 10 | Tensor G5 | Gemma 3 1B q8 G5 |
+| Galaxy S23 | Snapdragon SM8550 | Gemma 3 1B q4 sm8550 |
+| Galaxy S24 | Snapdragon SM8650 | Gemma 3 1B q4 sm8650 |
+| Galaxy S25 | Snapdragon SM8750 | Gemma 3 1B q4 sm8750 |
+| Galaxy S26 | Snapdragon SM8850 | Gemma 3 1B q4 sm8850 |
+| Galaxy Tab S10+ | MediaTek Dimensity 9300+ (MT6989) | Gemma 3 1B q4 mt6989 |
+
+Qualcomm dispatch 2.4.1 requires QAIRT 2.52.0
+(`com.qualcomm.qti:qnn-runtime:2.52.0`). The dispatch requires QnnSystem API
+1.16 or newer. QAIRT 2.47.0 provides 1.11 and failed engine creation on the
+Galaxy S24.
