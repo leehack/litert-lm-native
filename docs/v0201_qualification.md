@@ -87,8 +87,20 @@ v0.20.1 tree: automatic GPU, finish reason, usage, then NPU observation.
 NPU bundles still need ahead-of-time bytecode or a configured compiler plugin.
 Upstream no longer derives the compiler plugin directory from the dispatch
 directory. The NPU executor adds context save/restore and multi-token rollback.
-Tensor G6, Qualcomm, MediaTek, and Android GPU qualification are pending for
-this baseline.
+Android GPU qualification is pending for this baseline.
+
+### Android NPU placement (#137)
+
+The shipped Android arm64 runtime `v0.20.1-5` passed direct C ABI placement
+checks on Pixel 11 Pro (Tensor G6), Pixel 10 (Tensor G5), Galaxy S23 through S26
+(Snapdragon SM8550, SM8650, SM8750 and SM8850, respectively), and Galaxy Tab S10+
+(MediaTek Dimensity 9300+, MT6989). The Tensor G6 llamadart harness also passed
+17/17 cases. See the [device and model table](android_npu_placement.md#v0201-5-hardware-qualification).
+
+The Gemma 4 E2B Tensor G5 bundle requires a newer edgetpu driver than the farm's
+Pixel 10 has (graph version 7 required, up to 6 supported). The Gemma 3 1B G5
+bundle passed on that device. MT6991 and MT6993 were untested, as was the
+llamadart public API on Qualcomm, MediaTek and Tensor G5.
 
 ### Windows ML Drift anonymous file mapping (#154)
 
