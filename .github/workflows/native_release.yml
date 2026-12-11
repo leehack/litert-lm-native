@@ -161,7 +161,7 @@ jobs:
               echo "::error::Upstream tag resolves to $tag_commit, not $UPSTREAM_COMMIT"
               exit 1
             fi
-            official_upstream_assets=true
+            official_upstream_assets="$(PYTHONPATH=tools python3 -c 'import sys; from validate_runtime_artifacts import stable_requires_official_assets; print("true" if stable_requires_official_assets(sys.argv[1]) else "false")' "$UPSTREAM_TAG")"
           else
             compatibility_status="$(
               gh api \
@@ -530,7 +530,7 @@ jobs:
             --overrides-only
 
       - name: Package official upstream release assets
-        if: inputs.upstream_tag != ''
+        if: needs.preflight.outputs.official_upstream_assets == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -564,6 +564,8 @@ jobs:
           )
           if [ -n "$UPSTREAM_TAG" ]; then
             manifest_args+=(--upstream-tag "$UPSTREAM_TAG")
+          fi
+          if [ "${{ needs.preflight.outputs.official_upstream_assets }}" = "true" ]; then
             manifest_args+=(--official-upstream-assets)
           else
             runtime_args+=(--allow-missing-official-assets)

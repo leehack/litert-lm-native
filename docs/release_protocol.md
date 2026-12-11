@@ -61,26 +61,31 @@ and immediate lower same-line predecessor, reuse or decrease of a rebuild number
 legacy output forms, partial publication matrices, and publication without the
 required real-model smoke evidence.
 
-Source builds at the current ref use the v0.20.1 compatibility baseline.
-For an older release, use the recorded native commit and its workflow ref
-for reproduction, including validation of historical source patch records.
-The released assets and the frozen legacy metadata fixtures retain their
-original provenance.
+Source builds at the current ref use the v0.20.2 compatibility baseline.
+`tools/fixtures/source_patches_v0200.json` and `source_patches_v0201.json`
+freeze each line's terminal carry inventory, from `v0.20.0-2` and
+`v0.20.1-5` respectively. Reproduce earlier builds and validate their
+historical carry records at the native commit recorded in their manifest
+and with that commit's release workflow.
 
 Stable manual preflight applies the same consumability decision as upstream
 detection before any of the eight platform builds start. A metadata-only tag at
 an already packaged commit is rejected unless the requested native identity is
-an explicitly ordered rebuild, and every stable input must publish the required
-official iOS and macOS C-runtime XCFramework archives. This makes upstream
-`v0.16.1` fail before matrix allocation.
+an explicitly ordered rebuild. Stable inputs must publish the official iOS and
+macOS C-runtime XCFramework archives unless explicitly listed in
+`SOURCE_ONLY_STABLE_TAGS`. Upstream v0.20.2 publishes CLI binaries and uses
+source-built Apple runtimes in this repository. Its manifest declares
+`officialUpstreamAssets: false` and omits the official-assets archive.
+Upstream v0.16.1 and unreviewed tags missing the required archives fail before
+matrix allocation.
 
 When an upstream stable tag moves, automated discovery rejects the candidate
 with `upstream_tag_moved`. Published native releases keep their original tags,
 assets, and source provenance. After full PR qualification of the new commit,
 manual preflight admits an explicit ordered `vMAJOR.MINOR.PATCH-N` rebuild only
 for an exact tag and old-to-new commit entry in `QUALIFIED_UPSTREAM_TAG_MOVES`.
-The live tag must still resolve to the candidate commit. The workflow also
-requires the official assets and enforces the existing rebuild sequence.
+The live tag must still resolve to the candidate commit. The workflow enforces
+the tag's official-asset policy and the existing rebuild sequence.
 
 `prepare-only` builds and uploads a 14-day release candidate but cannot write a
 GitHub release. `publish` is an explicit manual boundary. The publish job

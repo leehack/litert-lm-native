@@ -183,8 +183,8 @@ def mismatches(results: list[dict[str, object]]) -> list[str]:
 
 
 def expected_abi_version(upstream_tag: str) -> int:
-    if upstream_tag != "v0.20.0" and not active_source_carries(upstream_tag):
-        raise RuntimeError("Use the historical native release ref to qualify LiteRT-LM before v0.20.1")
+    if upstream_tag not in {"v0.20.0", "v0.20.1"} and not active_source_carries(upstream_tag):
+        raise RuntimeError("Use the historical native release ref to qualify LiteRT-LM before v0.20.2")
     return 1
 
 

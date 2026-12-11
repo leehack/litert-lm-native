@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Advance the source-built LiteRT-LM baseline to v0.20.2 with C API 1.1.0 (#168).
+- Retire the Windows file-descriptor carry now that upstream builds the C API with MSVC (#19).
+- Verify the upstream ML Drift Metal buffer-limit patch and its materialized postimages in Windows and Apple builds.
+- Admit v0.20.2 as a source-only stable tag and exclude the official upstream archive from its release assets.
 - Fix Windows ML Drift MMapHandle swap ownership and file-mapping handle leak on MapViewOfFile failure (#159).
 - Let build_upstream_runtime.py --source-root reuse a tree it already prepared for the same platform, and refuse partially patched or other-platform trees with a fresh --source-root error (#147).
 - Use anonymous Windows file mappings so ML Drift can read a grown weight cache while an earlier engine still holds a mapping (#154).

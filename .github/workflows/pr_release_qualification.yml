@@ -11,9 +11,9 @@ permissions:
   contents: read
 
 env:
-  QUALIFICATION_RELEASE_TAG: v0.20.1
-  QUALIFICATION_UPSTREAM_TAG: v0.20.1
-  QUALIFICATION_UPSTREAM_COMMIT: e88157cd09316fbc8d55956c9e46a05c61c31f42
+  QUALIFICATION_RELEASE_TAG: v0.20.2
+  QUALIFICATION_UPSTREAM_TAG: v0.20.2
+  QUALIFICATION_UPSTREAM_COMMIT: 5a1cfa11ddc9c46c81a9641224ab4204c1ae8f83
 
 jobs:
   preflight:
@@ -101,6 +101,7 @@ jobs:
             runtime/executor
             runtime/framework/resource_management
             third_party/litert
+            third_party/ml_drift
           persist-credentials: false
       - name: Qualify source-root carry reruns
         env:

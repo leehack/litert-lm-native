@@ -17,6 +17,7 @@ from litert_lm_symbols import (
 from prebuilt_overrides import prebuilt_override_manifest
 from ios_runtime_policy import provider_free_ios, validate_ios_directory, validate_ios_archives
 from release_version_policy import parse_upstream, validate_pair
+from validate_runtime_artifacts import stable_requires_official_assets
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -227,11 +228,11 @@ def build_manifest(
         compatibility_tag=compatibility_tag,
     )
     release_identity = validate_pair(upstream, release_tag)
-    expected_official_assets = upstream.channel == "stable"
+    expected_official_assets = stable_requires_official_assets(upstream.tag)
     if official_upstream_assets != expected_official_assets:
         raise ValueError(
-            "official_upstream_assets must be true for stable releases and false "
-            "for development releases"
+            f"official_upstream_assets must be {str(expected_official_assets).lower()} "
+            f"for release {release_tag}"
         )
 
     if provider_free_ios(compatibility_tag):

@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import generate_schema2_contract_fixture as contract_fixture
+import package_release
 import validate_runtime_artifacts
 from generate_schema2_contract_fixture import (
     NATIVE_COMMIT,
@@ -18,6 +20,7 @@ from generate_schema2_contract_fixture import (
     generate_manifest,
 )
 from validate_release_manifest import (
+    allowed_spm_assets,
     main,
     validate_schema_2_identity,
     validate_schema_2_payload,
@@ -318,6 +321,61 @@ class ValidateReleaseManifestTest(unittest.TestCase):
             mutated.write_text(json.dumps(candidate), encoding="utf-8")
             with patch.object(sys, "argv", [*base_argv[:-1], str(mutated)]):
                 with self.assertRaisesRegex(SystemExit, f"unexpected assets:\n- {x64_asset}"):
+                    main()
+
+    def test_source_only_stable_release_requires_exact_asset_inventory(self) -> None:
+        tag = "v0.20.2"
+        upstream_commit = "5a1cfa11ddc9c46c81a9641224ab4204c1ae8f83"
+        with (
+            patch.multiple(contract_fixture, UPSTREAM_TAG=tag, RELEASE_TAG=tag, UPSTREAM_COMMIT=upstream_commit),
+            patch.object(contract_fixture, "required_spm_assets", return_value=allowed_spm_assets(tag)),
+            patch.object(package_release, "validate_ios_directory"),
+            patch.object(package_release, "validate_ios_archives"),
+        ):
+            manifest = generate_manifest(official_upstream_assets=False)
+        self.assertEqual(len(manifest["upstream"]["sourcePatches"]), 56)
+        self.assertIs(manifest["capabilities"]["officialUpstreamAssets"], False)
+        self.assertIs(manifest["release"]["githubPrerelease"], False)
+
+        artifact = f"litert-lm-native-official-assets-{tag}.tar.gz"
+        with tempfile.TemporaryDirectory() as temp:
+            manifest_path = Path(temp) / "manifest.json"
+            metadata_path = Path(temp) / "release.json"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            metadata = contract_fixture.generate_release_metadata(
+                manifest, hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+            )
+            self.assertEqual(len(metadata["assets"]), 17)
+            self.assertNotIn(artifact, {asset["name"] for asset in metadata["assets"]})
+            metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+            args = [
+                "validate_release_manifest.py", str(manifest_path),
+                "--upstream-tag", tag, "--upstream-commit", upstream_commit,
+                "--compatibility-tag", tag, "--native-commit", NATIVE_COMMIT,
+                "--release-tag", tag, "--release-metadata", str(metadata_path),
+            ]
+            with patch.object(sys, "argv", args):
+                self.assertEqual(main(), 0)
+                metadata["assets"].append({"name": artifact, "digest": "sha256:" + "a" * 64})
+                metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, f"unexpected assets:\n- {artifact}"):
+                    main()
+
+                official = deepcopy(manifest)
+                official["capabilities"]["officialUpstreamAssets"] = True
+                manifest_path.write_text(json.dumps(official), encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, "must declare officialUpstreamAssets false"):
+                    main()
+
+                official = deepcopy(manifest)
+                path = f"dist/official/{tag}/CLiteRTLM.xcframework.zip"
+                official["artifacts"].append({
+                    "path": path, "fileName": Path(path).name, "sha256": "a" * 64,
+                    "runtime": "archive", "platform": None, "arch": None, "accelerators": [],
+                    "upstreamTag": tag, "upstreamCommit": upstream_commit, "releaseTag": tag,
+                })
+                manifest_path.write_text(json.dumps(official), encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, "must not include official upstream artifacts"):
                     main()
 
     def test_manifest_cannot_expand_the_allowed_spm_release_inventory(self) -> None:

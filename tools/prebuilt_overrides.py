@@ -55,7 +55,7 @@ ANDROID_DAWN_ROLLBACKS = (
 
 
 def prebuilt_overrides(upstream_tag: str | None) -> tuple[PrebuiltOverride, ...]:
-    return ANDROID_DAWN_ROLLBACKS if upstream_tag in {"v0.20.0", "v0.20.1"} else ()
+    return ANDROID_DAWN_ROLLBACKS if upstream_tag in {"v0.20.0", "v0.20.1", "v0.20.2"} else ()
 
 
 def _recorded_overrides(upstream_tag: str | None) -> tuple[PrebuiltOverride, ...]:

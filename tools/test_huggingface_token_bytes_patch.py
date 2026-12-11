@@ -20,11 +20,11 @@ class HuggingFaceTokenBytesPatchTest(unittest.TestCase):
         text = (REPO / carry.PATCH_PATH).read_text()
         self.assertEqual(set(re.findall(r"^\+\+\+ b/(\S+)$", text, re.MULTILINE)), set(carry.SOURCES))
         self.assertNotIn("sentencepiece_tokenizer", text)
-        records = carry.token_bytes_patch_manifest("v0.20.1")
+        records = carry.token_bytes_patch_manifest("v0.20.2")
         self.assertEqual({entry["source"] for entry in records}, set(carry.SOURCES))
         self.assertTrue(all(entry["sha256"] == hashlib.sha256(
             (REPO / carry.PATCH_PATH).read_bytes()).hexdigest() for entry in records))
-        self.assertEqual([entry for entry in source_patch_manifest("v0.20.1")
+        self.assertEqual([entry for entry in source_patch_manifest("v0.20.2")
                           if entry["id"] == "huggingface-token-bytes"], records)
 
     def test_packaged_grammar_controls_reject_incomplete_identity_inputs(self) -> None:
@@ -40,12 +40,12 @@ class HuggingFaceTokenBytesPatchTest(unittest.TestCase):
             for name in sources:
                 (root / name).write_bytes(b"post")
             with patch.object(carry, "SOURCES", sources), patch.object(carry, "apply_source_patch") as apply:
-                carry.apply(root, "v0.20.1")
+                carry.apply(root, "v0.20.2")
                 apply.assert_not_called()
                 for contents in (b"pre", b"unrecognized"):
                     (root / "one").write_bytes(contents)
                     with self.assertRaisesRegex(RuntimeError, "source changed"):
-                        carry.apply(root, "v0.20.1")
+                        carry.apply(root, "v0.20.2")
                     apply.assert_not_called()
 
     def test_successful_git_apply_must_match_every_postimage(self) -> None:
@@ -55,7 +55,7 @@ class HuggingFaceTokenBytesPatchTest(unittest.TestCase):
             sources = {"one": (hashlib.sha256(b"pre").hexdigest(), hashlib.sha256(b"post").hexdigest())}
             with patch.object(carry, "SOURCES", sources), patch.object(carry, "apply_source_patch"):
                 with self.assertRaisesRegex(RuntimeError, "postimage mismatch"):
-                    carry.apply(root, "v0.20.1")
+                    carry.apply(root, "v0.20.2")
 
     def test_nested_v020_source_applies_and_rejects_a_drifted_postimage(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -78,16 +78,16 @@ class HuggingFaceTokenBytesPatchTest(unittest.TestCase):
             with (patch.object(carry, "SOURCES", sources),
                   patch.object(carry, "PATCH_PATH", str(patch_file))):
                 source.write_bytes(preimage)
-                carry.apply(root, "v0.20.1")
+                carry.apply(root, "v0.20.2")
                 self.assertEqual(source.read_bytes(), postimage)
                 self.assertEqual((repo / "tokenizer.h").read_bytes(), b"owner header\n")
-                carry.apply(root, "v0.20.1")
+                carry.apply(root, "v0.20.2")
 
                 source.write_bytes(preimage)
                 patch_file.write_bytes(patch_file.read_bytes().replace(
                     b"+exact bytes", b"+unqualified bytes"))
                 with self.assertRaisesRegex(RuntimeError, "postimage mismatch"):
-                    carry.apply(root, "v0.20.1")
+                    carry.apply(root, "v0.20.2")
                 self.assertEqual(source.read_bytes(), b"context\nunqualified bytes\n")
 
     def test_reference_uses_special_ids_and_keeps_partial_utf8_and_all_slots(self) -> None:

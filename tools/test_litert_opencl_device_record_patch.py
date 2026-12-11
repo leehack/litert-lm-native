@@ -89,8 +89,8 @@ class LiteRtOpenClDeviceRecordPatchTest(unittest.TestCase):
 
     def test_manifest_attributes_the_patched_source_and_is_listed(self) -> None:
         patch = (REPO / PATCH_PATH).read_bytes()
-        records = opencl_device_record_patch_manifest("v0.20.1")
-        listed = source_patch_manifest("v0.20.1")
+        records = opencl_device_record_patch_manifest("v0.20.2")
+        listed = source_patch_manifest("v0.20.2")
         first = listed.index(records[0])
         self.assertEqual(listed[first:first + len(records)], records)
         self.assertEqual(len(records), len(SOURCES))

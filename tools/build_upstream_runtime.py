@@ -91,7 +91,6 @@ from stream_usage_patch import (
     SOURCES as USAGE_SOURCES,
 )
 from windows_dxc import stage_windows_dxc
-from windows_engine_fd_patch import apply as patch_windows_engine_fd
 from windows_ml_drift_patch import (
     ML_DRIFT_ARCHIVE_SHA256,
     ML_DRIFT_REF,
@@ -405,6 +404,9 @@ def normalize_upstream_litert_patch(source_root: Path) -> None:
     patch.write_bytes(normalized)
 
 
+ML_DRIFT_VERIFIED_PLATFORMS = frozenset({"windows", "macos", "ios"})
+
+
 def verify_carried_dependency_pins(
     source_root: Path, compatibility_tag: str, platform: str | None = None,
 ) -> None:
@@ -425,6 +427,8 @@ def verify_carried_dependency_pins(
     if not patch.is_file() or source_sha256(patch.read_bytes()) != NORMALIZED_LITERT_PATCH_SHA256:
         raise RuntimeError("Missing or changed normalized upstream LiteRT patch; requalify")
     verify_patched_xnnpack_archive(workspace, compatibility_tag)
+    if platform in ML_DRIFT_VERIFIED_PLATFORMS:
+        verify_windows_ml_drift_workspace(workspace, source_root)
 
 
 def patch_upstream_workspace(
@@ -547,7 +551,6 @@ def apply_source_carries(source_root: Path, platform: str, upstream_tag: str) ->
         "npu-resolved-settings": apply_npu_resolved_settings,
         "huggingface-token-bytes": patch_huggingface_token_bytes,
         "android-qwen3-gpu-safety": apply_android_gpu_safety,
-        "windows-engine-fd": patch_windows_engine_fd,
     }
     for carry in source_carry_order(platform):
         appliers[carry](source_root, upstream_tag)
@@ -563,9 +566,6 @@ def build_runtime(
 ) -> Path:
     require_source_build(upstream_tag)
     verify_carried_dependency_pins(source_root, upstream_tag, platform)
-    if platform == "windows":
-        workspace = (source_root / "WORKSPACE").read_text(encoding="utf-8")
-        verify_windows_ml_drift_workspace(workspace)
     if source_carries_prepared(source_root, platform, upstream_tag):
         print(f"Source carries already applied for {platform}", flush=True)
     else:
@@ -630,7 +630,7 @@ def build_runtime(
         "litert": (LITERT_ARCHIVE_SHA256, f"LiteRT-{LITERT_REF}"),
         "XNNPACK": (XNNPACK_SHA256, f"XNNPACK-{XNNPACK_COMMIT}"),
     }
-    if platform == "windows":
+    if platform in ML_DRIFT_VERIFIED_PLATFORMS:
         pins["ml_drift"] = (ML_DRIFT_ARCHIVE_SHA256, f"ml-drift-{ML_DRIFT_REF}")
     workspace_rc = source_root / ".bazelrc"
     rc_text = workspace_rc.read_text(encoding="utf-8") if workspace_rc.is_file() else ""
@@ -651,7 +651,7 @@ def build_runtime(
         run([*startup, "build", *options, bazel_target], source_root)
     verify_xnnpack_postimages(source_root)
     verify_litert_carry_postimages(source_root, npu=platform == "android")
-    if platform == "windows":
+    if platform in ML_DRIFT_VERIFIED_PLATFORMS:
         ml_drift = (source_root / "bazel-out").resolve().parents[2] / "external" / "ml_drift"
         verify_windows_ml_drift_postimage(ml_drift)
 
@@ -994,7 +994,7 @@ def validate_runtime(output: Path, platform: str, upstream_tag: str) -> None:
 
 def require_source_build(compatibility_tag: str) -> None:
     if not active_source_carries(compatibility_tag):
-        raise RuntimeError("Use the historical native release ref to build LiteRT-LM before v0.20.1")
+        raise RuntimeError("Use the historical native release ref to build LiteRT-LM before v0.20.2")
 
 
 def main() -> int:

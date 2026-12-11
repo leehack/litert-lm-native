@@ -64,12 +64,13 @@ class UsageSmokeTest(unittest.TestCase):
 
     def test_abi_only_expects_usage_only_for_patched_tags(self) -> None:
         self.assertEqual(smoke.expected_usage_abi_version("v0.20.1"), 1)
+        self.assertEqual(smoke.expected_usage_abi_version("v0.20.2"), 1)
         self.assertEqual(smoke.expected_usage_abi_version("v0.20.0"), 0)
         with self.assertRaisesRegex(RuntimeError, "no explicit decision"):
-            smoke.expected_usage_abi_version("v0.20.2")
+            smoke.expected_usage_abi_version("v0.20.3")
 
     def test_abi_only_main_requires_version_and_struct_size(self) -> None:
-        argv = ["smoke", "--library", "runtime.so", "--abi-only", "--upstream-tag", "v0.20.1"]
+        argv = ["smoke", "--library", "runtime.so", "--abi-only", "--upstream-tag", "v0.20.2"]
         for version, size, expected in ((1, 32, 0), (0, 32, 1), (2, 32, 1), (1, 24, 1)):
             library = SimpleNamespace(
                 litert_lm_native_usage_abi_version=Mock(return_value=version),

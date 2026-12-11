@@ -9,7 +9,7 @@ import source_carry_state
 from asr_overlap_patch import source_patch_manifest
 from source_carry_state import expected_source_digests, source_carries_prepared, source_carry_order
 
-TAG = "v0.20.1"
+TAG = "v0.20.2"
 PLATFORMS = ("android", "ios", "linux", "macos", "windows")
 ANDROID_ONLY = {
     "runtime/components/BUILD",
@@ -27,7 +27,6 @@ APPLIERS = {
     "npu-resolved-settings": "apply_npu_resolved_settings",
     "huggingface-token-bytes": "patch_huggingface_token_bytes",
     "android-qwen3-gpu-safety": "apply_android_gpu_safety",
-    "windows-engine-fd": "patch_windows_engine_fd",
 }
 
 
@@ -60,7 +59,7 @@ class SourceCarryStateTest(unittest.TestCase):
             inventory_ids,
         )
         self.assertEqual(
-            source_carry_order("windows")[-2:], ("android-qwen3-gpu-safety", "windows-engine-fd"),
+            source_carry_order("windows")[-1], "android-qwen3-gpu-safety",
         )
 
     def test_untouched_paths_stay_stock(self) -> None:
@@ -106,7 +105,7 @@ class SourceCarryStateTest(unittest.TestCase):
 
     def test_another_platforms_tree_needs_a_fresh_source_root(self) -> None:
         prepared = {platform: expected_source_digests(platform, TAG)[1] for platform in PLATFORMS}
-        common = {"ios", "linux", "macos"}
+        common = {"ios", "linux", "macos", "windows"}
         for have in PLATFORMS:
             for want in PLATFORMS:
                 with self.subTest(have=have, want=want):

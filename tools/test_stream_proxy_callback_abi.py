@@ -21,6 +21,7 @@ import package_ios_runtime
 import package_macos_runtime
 import package_release
 from validate_release_manifest import validate_schema_2_payload
+from validate_runtime_artifacts import stable_requires_official_assets
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,7 +54,7 @@ def manifest_for(tag: str, *, development: bool = False) -> dict:
             compatibility_tag=tag,
             release_tag=f"g{UPSTREAM_COMMIT[:12]}" if development else f"{tag}-1",
             native_commit=NATIVE_COMMIT,
-            official_upstream_assets=not development,
+            official_upstream_assets=stable_requires_official_assets(None if development else tag),
         )
 
 
@@ -150,22 +151,18 @@ class StreamProxyCallbackAbiTest(unittest.TestCase):
                     self.assertEqual(source_getter_abi(mode), manifest_for(tag)["abi"]["streamProxyCallback"])
 
     def test_all_bazel_targets_select_the_metadata_callback_mode(self) -> None:
-        from test_windows_ml_drift_patch import WORKSPACE as ML_DRIFT_WORKSPACE
-
         source = (ROOT / "native/bridge/BUILD.bazel").read_text()
         self.assertIn('define_values = {"litert_lm_stream_chunk_api": "true"}', source)
         self.assertIn('\":stream_chunk_api\": [\"LITERT_LM_STREAM_CHUNK_API=1\"]', source)
         for platform, arch in build_upstream_runtime.RUNTIME_TARGETS:
-            for tag, expected in (("v0.20.1", 2),):
+            for tag, expected in (("v0.20.2", 2),):
                 with self.subTest(platform=platform, arch=arch, tag=tag), tempfile.TemporaryDirectory() as temp, ExitStack() as mocks:
-                    if platform == "windows":
-                        (Path(temp) / "WORKSPACE").write_text(ML_DRIFT_WORKSPACE, encoding="utf-8")
                     for name in (
                         "patch_asr_untimed_overlap", "patch_android_automatic_gpu",
                         "patch_stream_finish_reason", "patch_stream_usage",
                         "patch_huggingface_token_bytes",
                         "apply_npu_placement", "apply_npu_resolved_settings", "patch_upstream_workspace",
-                        "apply_android_gpu_safety", "patch_windows_engine_fd",
+                        "apply_android_gpu_safety",
                         "verify_upstream_fst_gate", "verify_carried_dependency_pins",
                         "fetch_audited_archives",
                     ):

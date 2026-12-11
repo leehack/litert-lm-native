@@ -20,7 +20,7 @@ from litert_lm_symbols import (
 )
 from prebuilt_overrides import prebuilt_override_manifest
 from release_version_policy import PolicyError, parse_upstream, validate_pair
-from validate_runtime_artifacts import required_runtime_artifacts
+from validate_runtime_artifacts import required_runtime_artifacts, stable_requires_official_assets
 
 
 REQUIRED_RUNTIME_ARCHIVES = [
@@ -263,7 +263,7 @@ def validate_schema_2_payload(
         "streaming": True,
         "streamChunkAccessors": uses_stream_chunk_api(compatibility_tag),
         "asr": has_asr_bridge(compatibility_tag),
-        "officialUpstreamAssets": upstream_tag is not None,
+        "officialUpstreamAssets": stable_requires_official_assets(upstream_tag),
     }
     if capabilities != expected_capabilities:
         raise SystemExit(
@@ -332,12 +332,12 @@ def validate_schema_2_payload(
             )
         artifacts_by_path[path] = artifact
 
-    if upstream_tag is None and any(
+    if not stable_requires_official_assets(upstream_tag) and any(
         Path(path).parts[:2] == ("dist", "official")
         for path in artifacts_by_path
     ):
         raise SystemExit(
-            "Development release manifests must not include official upstream artifacts"
+            f"Release {release_tag} manifests must not include official upstream artifacts"
         )
 
     for override in upstream["prebuiltOverrides"]:
@@ -461,7 +461,7 @@ def validate_schema_2_payload(
         )
 
     required_paths = required_runtime_artifacts(
-        compatibility_tag, include_official_assets=upstream_tag is not None
+        compatibility_tag, include_official_assets=stable_requires_official_assets(upstream_tag)
     )
     required_paths.extend(
         Path("dist") / "spm" / release_tag / asset.format(tag=release_tag)
@@ -730,9 +730,14 @@ def validate_schema_2_identity(
     capabilities = manifest.get("capabilities")
     if not isinstance(capabilities, dict):
         raise SystemExit("Release manifest is missing capabilities")
-    official_assets = capabilities.get("officialUpstreamAssets") is True
-    if upstream_tag is not None and not official_assets:
-        raise SystemExit("Stable releases must include official upstream assets")
+    expected_official_assets = stable_requires_official_assets(upstream_tag)
+    if capabilities.get("officialUpstreamAssets") is not expected_official_assets:
+        raise SystemExit(
+            "Stable releases must include official upstream assets"
+            if expected_official_assets
+            else f"Release {upstream_tag or release_tag} must declare officialUpstreamAssets false"
+        )
+    official_assets = expected_official_assets
     return manifest_compatibility, official_assets
 
 
