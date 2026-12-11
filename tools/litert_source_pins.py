@@ -1,4 +1,4 @@
-"""Pinned LiteRT sources used by LiteRT-LM v0.20.1."""
+"""Pinned LiteRT sources used by LiteRT-LM v0.20.2."""
 
 from pathlib import Path
 

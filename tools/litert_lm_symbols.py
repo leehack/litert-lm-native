@@ -178,7 +178,7 @@ def uses_stream_chunk_api(upstream_tag: str) -> bool:
 
 
 ASR_BRIDGE_FIRST_BASELINE = (0, 16, 0)
-ASR_BRIDGE_LAST_QUALIFIED_BASELINE = (0, 20, 1)
+ASR_BRIDGE_LAST_QUALIFIED_BASELINE = (0, 20, 2)
 
 
 def has_asr_bridge(upstream_tag: str) -> bool:

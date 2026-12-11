@@ -75,11 +75,11 @@ def _smoke(platform: str, arch: str) -> dict:
     }
 
 
-def generate_manifest() -> dict:
+def generate_manifest(*, official_upstream_assets: bool = True) -> dict:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         for relative in required_runtime_artifacts(
-            UPSTREAM_TAG, include_official_assets=True
+            UPSTREAM_TAG, include_official_assets=official_upstream_assets
         ):
             path = root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -118,7 +118,7 @@ def generate_manifest() -> dict:
                 release_tag=RELEASE_TAG,
                 native_commit=NATIVE_COMMIT,
                 evidence_dir=evidence_dir,
-                official_upstream_assets=True,
+                official_upstream_assets=official_upstream_assets,
             )
             for override in prebuilt_override_manifest(UPSTREAM_TAG):
                 target = Path(override["targetPath"])
@@ -160,25 +160,27 @@ def generate_manifest() -> dict:
 
 
 def generate_release_metadata(manifest: dict, manifest_digest: str) -> dict:
+    release_tag = manifest["release"]["tag"]
     asset_names = {
         "manifest.json",
         "SHA256SUMS",
         "release-result.json",
-        f"litert-lm-native-prebuilts-{RELEASE_TAG}.tar.gz",
-        f"litert-lm-native-official-assets-{RELEASE_TAG}.tar.gz",
+        f"litert-lm-native-prebuilts-{release_tag}.tar.gz",
         *(platform["releaseAsset"] for platform in manifest["platforms"]),
         *(
             Path(artifact["path"]).name
             for artifact in manifest["artifacts"]
-            if artifact["path"].startswith(f"dist/spm/{RELEASE_TAG}/")
+            if artifact["path"].startswith(f"dist/spm/{release_tag}/")
             and artifact["path"].endswith(".zip")
         ),
     }
+    if manifest["capabilities"]["officialUpstreamAssets"]:
+        asset_names.add(f"litert-lm-native-official-assets-{release_tag}.tar.gz")
     return {
-        "tag_name": RELEASE_TAG,
-        "target_commitish": NATIVE_COMMIT,
+        "tag_name": release_tag,
+        "target_commitish": manifest["native"]["commit"],
         "draft": False,
-        "prerelease": True,
+        "prerelease": manifest["release"]["githubPrerelease"],
         "assets": [
             {
                 "name": name,

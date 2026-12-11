@@ -11,7 +11,7 @@ from download_utils import fetch_json as fetch_json_with_retries
 from fetch_upstream import GITHUB_API as UPSTREAM_GITHUB_API
 from fetch_upstream import request_headers
 from release_version_policy import parse_release_tag, parse_upstream, validate_pair
-from validate_runtime_artifacts import OFFICIAL_APPLE_RUNTIME_ARCHIVES
+from validate_runtime_artifacts import OFFICIAL_APPLE_RUNTIME_ARCHIVES, stable_requires_official_assets
 
 
 QUALIFIED_UPSTREAM_TAG_MOVES: dict[tuple[str, str], str] = {
@@ -35,7 +35,9 @@ def resolve_upstream_commit(tag: str) -> str:
     return sha
 
 
-def required_official_assets() -> tuple[str, ...]:
+def required_official_assets(upstream_tag: str | None = None) -> tuple[str, ...]:
+    if upstream_tag is not None and not stable_requires_official_assets(upstream_tag):
+        return ()
     return OFFICIAL_APPLE_RUNTIME_ARCHIVES
 
 
@@ -75,7 +77,8 @@ def evaluate_release(
         for asset in candidate.get("assets", [])
         if isinstance(asset, dict) and isinstance(asset.get("name"), str)
     }
-    missing_assets = sorted(set(required_official_assets()) - candidate_assets)
+    required_assets = required_official_assets(candidate_tag)
+    missing_assets = sorted(set(required_assets) - candidate_assets)
 
     if candidate_version < baseline_version:
         return _decision(
@@ -181,6 +184,11 @@ def evaluate_release(
             preparation_release_tag=None,
         )
 
+    asset_policy = (
+        "publishes all required official runtime artifacts"
+        if required_assets
+        else "uses source-built Apple runtimes without official upstream archives"
+    )
     return _decision(
         candidate_tag=candidate_tag,
         candidate_commit=candidate_commit,
@@ -190,8 +198,7 @@ def evaluate_release(
         reason="ready",
         message=(
             f"Prepare {preparation_release_tag}: upstream {candidate_tag} is "
-            f"compatible with native baseline {baseline_tag} and publishes all "
-            "required official runtime artifacts. "
+            f"compatible with native baseline {baseline_tag} and {asset_policy}. "
             "Publication still requires an explicit exact-input dispatch."
         ),
         missing_assets=[],

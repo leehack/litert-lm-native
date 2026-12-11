@@ -8,6 +8,7 @@
 /tools/litert_lm_text_lora_smoke.py @leehack
 /docs/android_protobuf_isolation.md @leehack
 /tools/fixtures/source_patches_v0200.json @leehack
+/tools/fixtures/source_patches_v0201.json @leehack
 /tools/litert_source_pins.py @leehack
 /tools/windows_ml_drift_patch.py @leehack
 /tools/stream_usage_patch.py @leehack

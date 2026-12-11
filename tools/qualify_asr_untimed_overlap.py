@@ -20,7 +20,7 @@ sys.path.insert(0, str(REPO / "tests/asr_overlap"))
 from sim import utter, windows  # noqa: E402
 
 
-QUALIFIED_TAG = "v0.20.1"
+QUALIFIED_TAG = "v0.20.2"
 ABSL_PACKAGES = (
     "absl_status", "absl_statusor", "absl_status_macros", "absl_strings",
     "absl_synchronization", "absl_log_internal_message", "absl_vlog_config_internal",

@@ -186,7 +186,7 @@ Development builds use `g<first-12-of-full-upstream-SHA>` and development
 rebuilds append the same compact `-N`. Historical `-native.N` releases remain
 immutable and consumable but are never emitted again.
 
-The current source builder targets LiteRT-LM v0.20.1. Reproduce an older
+The current source builder targets LiteRT-LM v0.20.2. Reproduce an older
 release from its native tag and use the tooling at that ref. The released
 archives and metadata remain available for existing consumers.
 
@@ -200,9 +200,9 @@ When moving to a new LiteRT-LM tag:
    `publication_approval=publish` and `candidate_source` identifying the prepared
    run, attempt, artifact ID and SHA-256. An empty `candidate_source` retains the
    full rebuild fallback. See [exact candidate promotion](docs/release_protocol.md#exact-candidate-promotion).
-4. Verify the release contains runtime archives, official upstream assets,
-   Apple SPM XCFramework zips, `manifest.json`, `release-result.json`, and
-   `SHA256SUMS`.
+4. Verify the runtime archives, Apple SPM XCFramework zips, `manifest.json`,
+   `release-result.json`, and `SHA256SUMS`. Stable tags require the official
+   upstream archives unless listed in the [source-only release policy](docs/release_protocol.md).
 5. Update downstream `llamadart` hook pins, SPM URLs, and SPM checksums
    together so native-assets and SPM consumers use the same bridge-enabled
    runtime build.
@@ -226,10 +226,10 @@ Pull requests do not save Bazel caches. Native release builds populate them.
 Dispatch [Warm Main Bazel Caches](.github/workflows/warm_bazel_cache.yml) on `main`
 to populate the caches for the three macOS runner targets on an exact-key miss.
 
-Pull-request qualification targets upstream `v0.20.1` at
-`e88157cd09316fbc8d55956c9e46a05c61c31f42`. Consumers must admit C API
-`1.1.0` before loading the candidate. See the [v0.20.1 qualification and carry
-decisions](docs/v0201_qualification.md). Android C API 1.x source builds
+Pull-request qualification targets upstream `v0.20.2` at
+`5a1cfa11ddc9c46c81a9641224ab4204c1ae8f83`. Consumers must admit C API
+`1.1.0` before loading the candidate. See the [v0.20.2 qualification and carry
+decisions](docs/v0202_qualification.md). Android C API 1.x source builds
 keep bundled protobuf private to the runtime link. See the
 [isolation and qualification gates](docs/android_protobuf_isolation.md).
 

@@ -80,7 +80,7 @@ def mutation_controls(compiler: str, cflags: list[str], work_dir: Path) -> list[
 
 def qualify(work_dir: Path, tokenizer_json: Path | None = None,
             source_root: Path | None = None, mutations: bool = False, *,
-            upstream_tag: str = "v0.20.1", runtime_library: Path | None = None,
+            upstream_tag: str = "v0.20.2", runtime_library: Path | None = None,
             llguidance_include: Path | None = None,
             schema_json: Path | None = None,
             observed_output: Path | None = None) -> dict:
@@ -136,7 +136,7 @@ def qualify(work_dir: Path, tokenizer_json: Path | None = None,
         apply_token_bytes_patch(patched, upstream_tag)
         source_binary = work_dir / "huggingface_tokenizer_source_test"
         packages = ["absl_statusor", "absl_leak_check", "absl_status_macros", "absl_flat_hash_set"]
-        if upstream_tag == "v0.20.1":
+        if upstream_tag in {"v0.20.1", "v0.20.2"}:
             packages += ["absl_log", "absl_strings", "absl_synchronization"]
         flags = shlex.split(subprocess.check_output(
             ["pkg-config", "--cflags", "--libs", *packages], text=True))
@@ -147,7 +147,7 @@ def qualify(work_dir: Path, tokenizer_json: Path | None = None,
                         str(patched / "runtime/components/constrained_decoding/llg_constraint_provider.cc"),
                         str(REPO / "tests/huggingface_token_bytes/tokenizer_source_test.cc"),
                         *flags, "-o", str(source_binary)]
-        if upstream_tag == "v0.20.1":
+        if upstream_tag in {"v0.20.1", "v0.20.2"}:
             source_command.insert(1, "-DLITERT_LM_LLGUIDANCE_V2")
         subprocess.run(source_command, check=True, timeout=120)
         subprocess.run([str(source_binary.resolve()), *command[1:]],
@@ -264,7 +264,7 @@ def main() -> None:
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--tokenizer-json", type=Path)
     parser.add_argument("--source-root", type=Path)
-    parser.add_argument("--upstream-tag", default="v0.20.1")
+    parser.add_argument("--upstream-tag", default="v0.20.2")
     parser.add_argument("--mutations", action="store_true")
     parser.add_argument("--runtime-library", type=Path)
     parser.add_argument("--llguidance-include", type=Path)

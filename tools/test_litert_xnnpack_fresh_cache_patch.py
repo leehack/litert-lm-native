@@ -95,8 +95,8 @@ class LiteRtXnnpackFreshCachePatchTest(unittest.TestCase):
         patch = (REPO / PATCH_PATH).read_bytes()
         headers = re.findall(rb"^diff --git a/(\S+) b/\1$", patch, re.MULTILINE)
         self.assertEqual([path.decode() for path in headers], list(SOURCES))
-        records = fresh_cache_patch_manifest("v0.20.1")
-        self.assertEqual(source_patch_manifest("v0.20.1")[-len(records):], records)
+        records = fresh_cache_patch_manifest("v0.20.2")
+        self.assertEqual(source_patch_manifest("v0.20.2")[-len(records):], records)
         self.assertEqual(len(records), len(SOURCES))
         for record, (path, (preimage, postimage)) in zip(records, SOURCES.items()):
             self.assertEqual(record["id"], "litert-xnnpack-fresh-cache")

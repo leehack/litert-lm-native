@@ -61,7 +61,7 @@ class WindowsAnonymousMmapPatchTest(unittest.TestCase):
         self.assertIn(f'"{PATCH.name}"', exports)
 
     def test_manifest_records_the_pinned_litert_source(self) -> None:
-        records = [record for record in source_patch_manifest("v0.20.1")
+        records = [record for record in source_patch_manifest("v0.20.2")
                    if record["id"] == CARRY_ID]
         self.assertEqual(len(records), 1)
         record = records[0]

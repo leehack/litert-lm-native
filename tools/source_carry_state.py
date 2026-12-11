@@ -17,8 +17,6 @@ def source_carry_order(platform: str) -> tuple[str, ...]:
         *(("npu-placement-observation", "npu-resolved-settings") if android else ()),
         "huggingface-token-bytes",
         "android-qwen3-gpu-safety",
-        # The Windows carry uses the GPU safety postimage of c/engine.cc.
-        *(("windows-engine-fd",) if platform == "windows" else ()),
     )
 
 

@@ -147,9 +147,9 @@ class NpuResolvedSettingsCarryTest(unittest.TestCase):
         self.assertIn('"//bridge:npu_observation"', target)
 
     def test_manifest_follows_npu_observation(self) -> None:
-        records = manifest("v0.20.1")
+        records = manifest("v0.20.2")
         self.assertEqual([r["source"] for r in records], list(SOURCES))
-        ids = [r["id"] for r in source_patch_manifest("v0.20.1")]
+        ids = [r["id"] for r in source_patch_manifest("v0.20.2")]
         first = ids.index("npu-resolved-settings")
         self.assertEqual(ids[first - 1], "npu-placement-observation")
         self.assertEqual(ids.count("npu-resolved-settings"), len(SOURCES))
@@ -159,7 +159,7 @@ class NpuResolvedSettingsCarryTest(unittest.TestCase):
         header = (ROOT / "native/bridge/npu_placement.h").read_text(encoding="utf-8")
         for symbol in NPU_RESOLVED_SETTINGS_SYMBOLS:
             self.assertIn(symbol.decode() + "(", header)
-            self.assertIn(symbol, required_bridge_symbols("v0.20.1"))
+            self.assertIn(symbol, required_bridge_symbols("v0.20.2"))
         self.assertTrue(set(NPU_RESOLVED_SETTINGS_SYMBOLS).isdisjoint(
             required_bridge_symbols("v0.19.1")))
 

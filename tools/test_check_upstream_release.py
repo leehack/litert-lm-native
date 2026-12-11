@@ -13,6 +13,7 @@ from validate_runtime_artifacts import OFFICIAL_APPLE_RUNTIME_ARCHIVES
 COMMIT = "924e79c91542761242244e4f1651851f822e4cbb"
 V0201_ORIGINAL_COMMIT = "12e5b6543934ee7a8707dbf8b8093dd232ce52d9"
 V0201_MOVED_COMMIT = "e88157cd09316fbc8d55956c9e46a05c61c31f42"
+V0202_COMMIT = "5a1cfa11ddc9c46c81a9641224ab4204c1ae8f83"
 V0201_BASELINE = {"tag": "v0.20.1", "commit": V0201_ORIGINAL_COMMIT}
 
 
@@ -76,6 +77,25 @@ class CheckUpstreamReleaseTest(unittest.TestCase):
         self.assertEqual(
             decision["missingAssets"], ["CLiteRTLM_mac.xcframework.zip"]
         )
+
+    def test_qualified_source_only_stable_tag_accepts_cli_assets(self) -> None:
+        decision = evaluate_release(
+            metadata("v0.20.2", V0202_COMMIT, ("litert_lm_macos_arm64.tar.gz",)),
+            {"tag": "v0.20.1", "commit": V0201_MOVED_COMMIT},
+        )
+        self.assertTrue(decision["shouldPrepare"])
+        self.assertEqual(decision["reason"], "ready")
+        self.assertEqual(decision["missingAssets"], [])
+
+    def test_other_stable_tags_still_require_official_assets(self) -> None:
+        for candidate, baseline in (("v0.16.1", "v0.16.0"), ("v0.20.3", "v0.20.2")):
+            with self.subTest(candidate=candidate):
+                decision = evaluate_release(
+                    metadata(candidate, "new-commit", ("litert_lm_macos_arm64.tar.gz",)),
+                    {"tag": baseline, "commit": "old-commit"},
+                )
+                self.assertFalse(decision["shouldPrepare"])
+                self.assertEqual(decision["reason"], "missing_required_official_assets")
 
     def test_allows_newer_runtime_release_with_required_assets(self) -> None:
         decision = evaluate_release(
@@ -177,12 +197,18 @@ class CheckUpstreamReleaseTest(unittest.TestCase):
         self.assertEqual(decision["reason"], "missing_required_official_assets")
         self.assertIsNone(decision["preparation"])
 
-    def test_qualified_tag_move_matches_the_workflow_pin(self) -> None:
+    def test_qualified_tag_move_matches_the_historical_pin(self) -> None:
+        self.assertEqual(
+            check_upstream_release.QUALIFIED_UPSTREAM_TAG_MOVES[("v0.20.1", V0201_ORIGINAL_COMMIT)],
+            V0201_MOVED_COMMIT,
+        )
+
+    def test_workflow_pins_the_qualified_source(self) -> None:
         workflow = (
             Path(__file__).resolve().parents[1] / ".github/workflows/pr_release_qualification.yml"
         ).read_text(encoding="utf-8")
-        commit = check_upstream_release.QUALIFIED_UPSTREAM_TAG_MOVES[("v0.20.1", V0201_ORIGINAL_COMMIT)]
-        self.assertIn(f"  QUALIFICATION_UPSTREAM_COMMIT: {commit}", workflow.splitlines())
+        self.assertIn("  QUALIFICATION_UPSTREAM_TAG: v0.20.2", workflow.splitlines())
+        self.assertIn(f"  QUALIFICATION_UPSTREAM_COMMIT: {V0202_COMMIT}", workflow.splitlines())
 
     def test_explicit_rebuild_may_reuse_commit_but_still_requires_assets(self) -> None:
         decision = evaluate_release(

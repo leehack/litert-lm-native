@@ -84,7 +84,7 @@ class WindowsMmapHandlePatchTest(unittest.TestCase):
         self.assertIn(f'"{PATCH.name}"', exports)
 
     def test_manifest_chains_the_pinned_litert_source(self) -> None:
-        records = source_patch_manifest("v0.20.1")
+        records = source_patch_manifest("v0.20.2")
         anonymous_index = next(
             index for index, record in enumerate(records)
             if record["id"] == "litert-windows-anonymous-mmap"

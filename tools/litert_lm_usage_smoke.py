@@ -72,7 +72,7 @@ class Turn:
 
 
 def expected_usage_abi_version(upstream_tag: str) -> int:
-    return 1 if active_source_carries(upstream_tag) else 0
+    return 1 if upstream_tag == "v0.20.1" or active_source_carries(upstream_tag) else 0
 
 
 def bind(library_path: Path) -> CApi:

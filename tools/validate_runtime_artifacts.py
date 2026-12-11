@@ -56,6 +56,12 @@ OFFICIAL_APPLE_RUNTIME_ARCHIVES = (
     "CLiteRTLM_mac.xcframework.zip",
 )
 
+SOURCE_ONLY_STABLE_TAGS = frozenset({"v0.20.2"})
+
+
+def stable_requires_official_assets(upstream_tag: str | None) -> bool:
+    return bool(upstream_tag) and upstream_tag not in SOURCE_ONLY_STABLE_TAGS
+
 
 def required_runtime_artifacts(
     upstream_tag: str, *, include_official_assets: bool = True
