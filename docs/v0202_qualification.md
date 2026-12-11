@@ -42,23 +42,44 @@ provenance. See the [release protocol](release_protocol.md).
 
 ## Hardware evidence
 
-On Apple M4 Max, the published `v0.20.1-5` macOS arm64 dylib ran
-Gemma 4 E2B with the default WebGPU delegate on the Metal adapter. A cold
-start returned `4` for the arithmetic prompt and exited cleanly. The dylib
-SHA-256 was `01c145cd6398434f3302a7ebfd3c288dec3d9f148e3535cd6702aefe011222ca`.
-The model SHA-256 was
-`181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c`.
+All runs used an Apple M4 Max on macOS 27.2.1 and Gemma 4 E2B
+(`181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c`) unless
+noted. The chat check asks for `2+2` greedily.
 
 [Upstream #4886](https://github.com/google-ai-edge/LiteRT-LM/issues/4886)
-reproduces the buffer-limit error on a source build with the native Metal
-delegate explicitly enabled. Verify that trigger with matched native Metal
-builds of the two source revisions. The published runtime run exercises the
-default delegate path.
+reports the buffer-limit error on a source build with the native Metal delegate
+selected. Both revisions were built from unmodified upstream sources with
+Bazel 7.6.1, `//c:litert-lm`, `--config=macos_arm64 -c opt` and
+`--//runtime/executor:gpu_accelerator=metal`.
 
-Gemma 4 E2B candidate parity, Qwen3-0.6B spatial staging, and the Windows
-D3D12 control await candidate artifacts. Android S24 OpenCL and Tensor G6
-checks are deferred to the release candidate or consumer repin. MedGemma 2
-E4B weights require HAI-DEF access and are deferred to
+| Native Metal source build | Library SHA-256 | GPU result |
+| --- | --- | --- |
+| `e88157cd` (v0.20.1) | `29c5e8b2c5aa486d9385d86eb3e9a0a0e09338d3b651c2b0d793115635fa7103` | Engine creation fails in both runs: Metal rejects `[[buffer(31)]]` and `[[buffer(32)]]` |
+| `5a1cfa11` (v0.20.2) | `6c09a4bcfebf207d766ced49747b8c64fba3a7d11a6c8c79dd3e57bf9f4cf4b1` | Returns `4` and exits cleanly |
+
+The v0.20.2 build also returned `4` on CPU, and its materialized ML Drift
+sources match the pinned postimages.
+
+The packaged runtimes use the default WebGPU delegate on the Metal adapter,
+so they check compatibility and do not exercise the native Metal error. The
+published `v0.20.1-5` dylib
+(`01c145cd6398434f3302a7ebfd3c288dec3d9f148e3535cd6702aefe011222ca`) and the
+upstream v0.20.2 `litert_lm_main` CLI returned `4`.
+
+The v0.20.2 runtime was built on the same host with
+`build_upstream_runtime.py` at native commit `b7d228c2`
+(`37c8a8554365e0bff03dcff72cb0298d2c263f075b744a0253b7566005ccc5df`). It is not
+the CI or release artifact.
+
+| Check | Backends | Result |
+| --- | --- | --- |
+| Chat | GPU, CPU | `4`, clean exit; `v0.20.1-5` gives the same answer |
+| `litert_lm_usage_smoke.py` | GPU, CPU | Passes, with several turns on one engine |
+| `litert_lm_spatial_staging_smoke.py`, Qwen3-0.6B (`c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108`), 8 CPU load workers | GPU | 200/200 arithmetic and 200/200 Montréal outputs exact, no Dawn validation errors |
+
+The Windows D3D12 control has not run. Android S24 OpenCL and Tensor G6 checks
+are deferred to the release candidate or consumer repin. MedGemma 2 E4B weights
+require HAI-DEF access and are deferred to
 [#141](https://github.com/leehack/litert-lm-native/issues/141).
 
 ## Workaround inventory
