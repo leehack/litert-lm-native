@@ -56,6 +56,15 @@ OFFICIAL_APPLE_RUNTIME_ARCHIVES = (
     "CLiteRTLM_mac.xcframework.zip",
 )
 
+EXPECTED_OFFICIAL_RELEASE_ASSETS = {
+    "v0.21.0": (
+        *OFFICIAL_APPLE_RUNTIME_ARCHIVES,
+        "litert_lm_c_api-1.2.0.zip",
+        "litert_lm_main.android_x86_64",
+        "litert_lm_main.linux_x86_64",
+    ),
+}
+
 SOURCE_ONLY_STABLE_TAGS = frozenset({"v0.20.2"})
 
 
@@ -77,7 +86,9 @@ def required_runtime_artifacts(
     if include_official_assets:
         required.extend(
             Path("dist") / "official" / upstream_tag / archive
-            for archive in OFFICIAL_APPLE_RUNTIME_ARCHIVES
+            for archive in EXPECTED_OFFICIAL_RELEASE_ASSETS.get(
+                upstream_tag, OFFICIAL_APPLE_RUNTIME_ARCHIVES
+            )
         )
     return required
 

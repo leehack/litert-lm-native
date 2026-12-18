@@ -1,12 +1,4 @@
-"""macOS runtime architecture policy.
-
-Upstream LiteRT-LM ships the Gemma model constraint provider for macOS arm64
-only. A source-built x86_64 libLiteRtLm keeps the provider entry points as
-non-lazy flat-namespace binds that nothing satisfies, so dyld aborts every
-process that loads it, including any app that links the runtime framework
-(leehack/litert-lm-native#72). macOS runtimes are published for arm64 only
-until an x86_64 provider exists.
-"""
+"""macOS runtime architecture and Mach-O validation."""
 from __future__ import annotations
 
 import plistlib
@@ -18,20 +10,11 @@ import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from ios_runtime_policy import contains_provider
+
 MACOS_RUNTIME_ARCHES = ("arm64",)
 MACOS_MACHO_ARCHES = ["arm64"]
-UNSUPPORTED_MACOS_ARCH_REASON = (
-    "macOS runtimes are published for arm64 only: upstream LiteRT-LM ships "
-    "the Gemma model constraint provider for arm64 only, so an x86_64 "
-    "libLiteRtLm cannot be loaded (leehack/litert-lm-native#72)"
-)
-PROVIDER_SYMBOLS = frozenset(
-    {
-        "_LiteRtLmGemmaModelConstraintProvider_Create",
-        "_LiteRtLmGemmaModelConstraintProvider_CreateConstraintFromTools",
-        "_LiteRtLmGemmaModelConstraintProvider_Destroy",
-    }
-)
+UNSUPPORTED_MACOS_ARCH_REASON = "macOS runtimes are published for arm64 only"
 MACHO_MAGIC = {
     b"\xcf\xfa\xed\xfe",
     b"\xfe\xed\xfa\xcf",
@@ -94,7 +77,7 @@ def unresolved_provider_symbols(binary: Path) -> dict[str, list[str]]:
             arch = header.group(1)
             continue
         match = _DYNAMIC_LOOKUP.search(line) if "(undefined)" in line else None
-        if match and match.group(1) in PROVIDER_SYMBOLS:
+        if match and contains_provider(match.group(1)):
             found.setdefault(arch, set()).add(match.group(1))
     if None in found:
         found[" ".join(macho_arches(binary))] = found.pop(None)

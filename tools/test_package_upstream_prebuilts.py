@@ -117,6 +117,27 @@ class PackageUpstreamPrebuiltsTest(unittest.TestCase):
                         expected -= removed_v019.get((platform, arch), set())
                     self.assertEqual(staged, expected, (platform, arch))
 
+    def test_v021_rejects_a_retired_provider_before_materializing_lfs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "source"
+            target = source / "prebuilt" / "windows_x86_64"
+            target.mkdir(parents=True)
+            (target / "webgpu_dawn.dll").write_bytes(b"runtime")
+            provider = target / "libGemmaModelConstraintProvider.lib"
+            with patch.object(package_upstream_prebuilts, "BIN_DIR", root / "bin"), patch.object(
+                package_upstream_prebuilts, "materialize_git_lfs_libraries", return_value=0
+            ) as materialize:
+                provider.write_bytes(b"stale")
+                with self.assertRaisesRegex(RuntimeError, "Unexpected Gemma.*Provider"):
+                    package_upstream_prebuilts.copy_prebuilts(source, "v0.21.0", clean=True)
+                materialize.assert_not_called()
+                provider.unlink()
+                self.assertEqual(package_upstream_prebuilts.copy_prebuilts(source, "v0.21.0", clean=True), 1)
+                self.assertEqual(list((root / "bin/windows/x64").iterdir()), [
+                    root / "bin/windows/x64/webgpu_dawn.dll",
+                ])
+
     def test_overrides_only_does_not_download_or_copy_upstream_source(self) -> None:
         with patch(
             "sys.argv",

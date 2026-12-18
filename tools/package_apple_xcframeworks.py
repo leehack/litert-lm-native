@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-from ios_runtime_policy import provider_free_ios, validate_ios_directory, validate_ios_archives
-
 import argparse
 import os
 import plistlib
@@ -15,6 +13,9 @@ from pathlib import Path
 from apple_privacy_manifest import MANIFEST_NAME, manifest_bytes, validate_archive
 from ios_framework_metadata import (
     update_framework_minimum_os, validate_framework_metadata, version_tuple,
+)
+from ios_runtime_policy import (
+    provider_free_ios, reject_provider_files, validate_ios_archives, validate_ios_directory,
 )
 from macos_runtime_policy import (
     MACOS_RUNTIME_ARCHES, reject_unsupported_macos_runtime_dirs, validate_macos_archives,
@@ -483,6 +484,7 @@ def package_ios_companions(
 
 def package_all(release_tag: str, clean: bool, compatibility_tag: str) -> list[Path]:
     reject_unsupported_macos_runtime_dirs(BIN_DIR / "macos")
+    reject_provider_files(BIN_DIR / "macos", compatibility_tag)
     if provider_free_ios(compatibility_tag):
         validate_ios_directory(BIN_DIR / "ios")
     output_dir = DIST_DIR / release_tag
@@ -491,6 +493,8 @@ def package_all(release_tag: str, clean: bool, compatibility_tag: str) -> list[P
     if clean and output_dir.exists():
         shutil.rmtree(output_dir)
     WORK_DIR.mkdir(parents=True, exist_ok=True)
+    if not clean:
+        reject_provider_files(output_dir, compatibility_tag)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     packaged: list[Path] = []

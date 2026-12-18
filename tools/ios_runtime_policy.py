@@ -17,7 +17,6 @@ from pathlib import Path, PurePosixPath
 from ios_framework_metadata import binary_minimum_os, validate_framework_metadata, version_tuple
 from litert_lm_symbols import is_at_least
 
-FST_DEFINE = "--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1"
 PROVIDER = "GemmaModelConstraintProvider"
 CANDIDATE_MAXIMUM_IOS_FLOOR = "16.4"
 MACHO_MAGIC = {b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca"}
@@ -33,37 +32,15 @@ def provider_free_ios(upstream_tag: str) -> bool:
     return is_at_least(upstream_tag, (0, 17, 0))
 
 
-def verify_upstream_fst_gate(source_root: Path) -> None:
-    """Reject a changed source gate rather than trusting an ignored Bazel define."""
-    path = source_root / "runtime/conversation/model_data_processor/BUILD"
-    text = path.read_text() if path.is_file() else ""
-    build_config = source_root / "build_config/BUILD"
-    if build_config.is_file():
-        _verify_build_config_fst_gate(build_config.read_text(), text)
-        return
-    if not re.search(r'"LITERT_LM_FST_CONSTRAINTS_DISABLED"\s*:\s*"1"', text):
-        raise RuntimeError("Selected upstream source lacks the documented iOS FST disable gate")
-    for target in ("gemma3_data_processor", "function_gemma_data_processor", "gemma4_data_processor"):
-        match = re.search(r'cc_library\(\s*name = "' + target + r'"(.*?)(?=\ncc_library\(|\Z)', text, re.S)
-        block = match.group(1) if match else ""
-        if (':litert_lm_fst_constraints_disabled": ["LITERT_LM_FST_CONSTRAINTS_DISABLED"]' not in block
-                or not re.search(r'\] \+ select\(\{\s*":litert_lm_fst_constraints_disabled": \[\],\s*"//conditions:default": \[\s*"//runtime/components/constrained_decoding:gemma_model_constraint_provider_lib",\s*\],\s*\}\)', block)
-                or 'gemma_model_constraint_provider_lib' not in block):
-            raise RuntimeError(f"Selected upstream source lacks the documented FST dependency gate for {target}")
+def fst_provider_removed(upstream_tag: str) -> bool:
+    return is_at_least(upstream_tag, (0, 21, 0))
 
 
-def _verify_build_config_fst_gate(build_config: str, processors: str) -> None:
-    """v0.19 moved the define to build_config; only FunctionGemma links the provider."""
-    if not re.search(r'define_values = \{"LITERT_LM_FST_CONSTRAINTS_DISABLED": "1"\}', build_config):
-        raise RuntimeError("Selected upstream source lacks the documented iOS FST disable gate")
-    if 'actual = "//build_config:disable_fst_constraints"' not in processors:
-        raise RuntimeError("Selected upstream source lacks the documented iOS FST disable gate")
-    gated = re.findall(
-        r'":litert_lm_fst_constraints_disabled": \[[^\]]*\],\s*"//conditions:default": \[\s*'
-        r'"//runtime/components/constrained_decoding:gemma_model_constraint_provider_lib",',
-        processors)
-    if len(gated) != processors.count("gemma_model_constraint_provider_lib") or not gated:
-        raise RuntimeError("Selected upstream source lacks the documented FST dependency gate")
+def reject_provider_files(directory: Path, upstream_tag: str) -> None:
+    if fst_provider_removed(upstream_tag):
+        for path in directory.rglob("*"):
+            if contains_provider(path.name):
+                raise RuntimeError(f"Unexpected Gemma constraint provider artifact: {path}")
 
 
 def validate_binary(path: Path, supported_platform: str) -> None:

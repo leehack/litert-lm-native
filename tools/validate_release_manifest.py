@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 
 from fetch_litert_lm_asr_smoke_assets import ASSETS
+from ios_runtime_policy import contains_provider, fst_provider_removed
 from litert_lm_symbols import (
     has_asr_bridge,
     has_prebuilt_apple_litert_companions,
@@ -20,7 +21,11 @@ from litert_lm_symbols import (
 )
 from prebuilt_overrides import prebuilt_override_manifest
 from release_version_policy import PolicyError, parse_upstream, validate_pair
-from validate_runtime_artifacts import required_runtime_artifacts, stable_requires_official_assets
+from validate_runtime_artifacts import (
+    EXPECTED_OFFICIAL_RELEASE_ASSETS,
+    required_runtime_artifacts,
+    stable_requires_official_assets,
+)
 
 
 REQUIRED_RUNTIME_ARCHIVES = [
@@ -61,7 +66,6 @@ APPLE_LITERT_COMPANION_SPM_XCFRAMEWORKS = [
 ]
 
 V0_16_ALLOWED_SPM_COMPANION_XCFRAMEWORKS = [
-    "litert-lm-native-apple-GemmaModelConstraintProvider-xcframework-{tag}.zip",
     "litert-lm-native-apple-WebgpuDawn-xcframework-{tag}.zip",
 ]
 
@@ -339,6 +343,28 @@ def validate_schema_2_payload(
         raise SystemExit(
             f"Release {release_tag} manifests must not include official upstream artifacts"
         )
+
+    if upstream_tag in EXPECTED_OFFICIAL_RELEASE_ASSETS:
+        expected = {
+            (Path("dist") / "official" / upstream_tag / name).as_posix()
+            for name in EXPECTED_OFFICIAL_RELEASE_ASSETS[upstream_tag]
+        }
+        actual = {
+            path for path in artifacts_by_path
+            if Path(path).parts[:2] == ("dist", "official")
+        }
+        missing = expected - actual
+        unexpected = actual - expected
+        if missing or unexpected:
+            raise SystemExit(
+                "Release manifest official upstream artifact inventory mismatch; "
+                f"missing={sorted(missing)}, unexpected={sorted(unexpected)}"
+            )
+
+    if fst_provider_removed(compatibility_tag):
+        for path in artifacts_by_path:
+            if Path(path).parts[0] == "bin" and contains_provider(path):
+                raise SystemExit(f"Release manifest has unexpected Gemma constraint provider artifact: {path}")
 
     for override in upstream["prebuiltOverrides"]:
         target = artifacts_by_path.get(override["targetPath"])
@@ -638,6 +664,10 @@ def allowed_spm_assets(compatibility_tag: str) -> list[str]:
     assets = required_spm_assets(compatibility_tag)
     if is_at_least(compatibility_tag, (0, 16, 0)):
         assets.extend(V0_16_ALLOWED_SPM_COMPANION_XCFRAMEWORKS)
+        if not fst_provider_removed(compatibility_tag):
+            assets.append(
+                "litert-lm-native-apple-GemmaModelConstraintProvider-xcframework-{tag}.zip"
+            )
         if has_prebuilt_apple_litert_companions(compatibility_tag):
             assets.extend(APPLE_LITERT_COMPANION_SPM_XCFRAMEWORKS)
         if has_prebuilt_topk_samplers(compatibility_tag):
