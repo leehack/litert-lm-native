@@ -31,6 +31,10 @@ Hardware evidence is not part of this record yet. Every hardware row below is
   carry or tolerate it; any provider file in a runtime directory or SPM archive
   fails packaging.
 - Windows builds select `--config=windows_x86_64`, which now owns `/arch:AVX2`.
+- TensorFlow's `rules_android` repository rules run `patch_cmds` through a bare
+  `bash`, which Windows resolves to the WSL launcher on CI runners. The WORKSPACE
+  patcher adds a `patch_cmds` entry to the `org_tensorflow` archive so
+  `third_party/repo.bzl` uses `BAZEL_SH`, as native `http_archive` does.
 
 ## C API 1.2 admission
 

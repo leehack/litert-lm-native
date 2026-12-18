@@ -83,6 +83,7 @@ from stream_usage_patch import (
     PATCH_PATH as USAGE_PATCH_PATH,
     SOURCES as USAGE_SOURCES,
 )
+from tensorflow_shell_patch import declare_shell_aware_tensorflow, verify_shell_aware_tensorflow
 from windows_dxc import stage_windows_dxc
 from windows_ml_drift_patch import (
     ML_DRIFT_ARCHIVE_SHA256,
@@ -289,11 +290,6 @@ def run(
         env = (os.environ if env is None else env).copy()
         program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
         env.setdefault("BAZEL_SH", str(Path(program_files) / "Git" / "bin" / "bash.exe"))
-        # TensorFlow repository rules run patch_cmds as ["bash", "-c", ...]; the
-        # runner's System32 bash is a WSL launcher with no distribution.
-        git_bin = Path(env["BAZEL_SH"]).parent
-        env["PATH"] = ";".join(
-            [str(git_bin), str(git_bin.parent / "usr" / "bin"), env.get("PATH", "")])
     return subprocess.run(
         subprocess.list2cmdline(command) if windows else command,
         cwd=cwd, env=env, check=True, shell=windows, text=True,
@@ -399,6 +395,7 @@ def verify_carried_dependency_pins(
             or litert_archive_attributes(archive, "patch_args") != ['["-p1"],']):
         raise RuntimeError("Unexpected LiteRT patch list or strip level; requalify")
     verify_patched_xnnpack_archive(workspace, compatibility_tag)
+    verify_shell_aware_tensorflow(workspace)
     if platform in ML_DRIFT_VERIFIED_PLATFORMS:
         verify_windows_ml_drift_workspace(workspace)
 
@@ -451,6 +448,7 @@ def patch_upstream_workspace(
         text = text[:archive.start(1)] + updated + text[archive.end(1):]
     if patch_xnnpack_pf32_sme2:
         text = declare_patched_xnnpack(text)
+        text = declare_shell_aware_tensorflow(text)
     workspace.write_text(text, encoding="utf-8")
     print(
         "Patched upstream WORKSPACE dependencies",
