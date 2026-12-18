@@ -155,7 +155,7 @@ class StreamProxyCallbackAbiTest(unittest.TestCase):
         self.assertIn('define_values = {"litert_lm_stream_chunk_api": "true"}', source)
         self.assertIn('\":stream_chunk_api\": [\"LITERT_LM_STREAM_CHUNK_API=1\"]', source)
         for platform, arch in build_upstream_runtime.RUNTIME_TARGETS:
-            for tag, expected in (("v0.20.2", 2),):
+            for tag, expected in (("v0.21.0", 2),):
                 with self.subTest(platform=platform, arch=arch, tag=tag), tempfile.TemporaryDirectory() as temp, ExitStack() as mocks:
                     for name in (
                         "patch_asr_untimed_overlap", "patch_android_automatic_gpu",

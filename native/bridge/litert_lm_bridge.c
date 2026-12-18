@@ -81,12 +81,12 @@ extern const char *litert_lm_stream_chunk_get_error(
     const LiteRtLmStreamChunk *chunk);
 #endif
 #if defined(LITERT_LM_FINISH_REASON_API)
-// Defined in the runtime by stream_finish_reason_v020.patch.
+// Defined in the runtime by stream_finish_reason_v021.patch.
 extern int litert_lm_native_stream_chunk_get_finish_reason(
     const LiteRtLmStreamChunk *chunk);
 #endif
 #if defined(LITERT_LM_USAGE_API)
-// Defined in the runtime by stream_usage_v0201.patch.
+// Defined in the runtime by stream_usage_v021.patch.
 extern LiteRtLmNativeUsage litert_lm_native_stream_chunk_usage(
     const LiteRtLmStreamChunk *chunk);
 extern LiteRtLmNativeUsage litert_lm_native_conversation_usage(
