@@ -1,0 +1,86 @@
+diff --git a/runtime/executor/BUILD b/runtime/executor/BUILD
+index b890c55..36802fa 100644
+--- a/runtime/executor/BUILD
++++ b/runtime/executor/BUILD
+@@ -684,6 +684,7 @@ cc_library(
+         ":llm_executor",
+         ":llm_executor_settings",
+         ":llm_litert_compiled_model_executor",
++        "//bridge:npu_observation",
+         "@com_google_absl//absl/algorithm:container",
+         "@com_google_absl//absl/log:absl_log",
+         "@com_google_absl//absl/status",
+diff --git a/runtime/executor/llm_litert_compiled_model_executor_factory.cc b/runtime/executor/llm_litert_compiled_model_executor_factory.cc
+index 00a39a2..a0a5b2a 100644
+--- a/runtime/executor/llm_litert_compiled_model_executor_factory.cc
++++ b/runtime/executor/llm_litert_compiled_model_executor_factory.cc
+@@ -28,6 +28,7 @@
+ #include "absl/strings/match.h"  // from @com_google_absl
+ #include "absl/strings/str_cat.h"  // from @com_google_absl
+ #include "absl/strings/string_view.h"  // from @com_google_absl
++#include "bridge/npu_observation.h"
+ #include "litert/cc/litert_compiled_model.h"  // from @litert
+ #include "litert/cc/litert_environment.h"  // from @litert
+ #include "litert/cc/litert_macros.h"  // from @litert
+@@ -301,6 +302,7 @@ CreateNpuLlmLiteRtCompiledModelExecutor(LlmExecutorSettings executor_settings,
+                      executor_settings.MutableBackendConfig<NpuConfig>());
+     npu_settings.use_generic_litert_compiler_plugin = true;
+     executor_settings.SetBackendConfig(npu_settings);
++    litert_lm_native::npu::ResolvedSettingsRecorder().GenericPluginPath();
+     return CreateCpuOrGpuLlmLiteRtCompiledModelExecutor(executor_settings,
+                                                         lrt_env, resources);
+   }
+diff --git a/runtime/executor/llm_litert_npu_compiled_model_executor.cc b/runtime/executor/llm_litert_npu_compiled_model_executor.cc
+index 98b1f3f..e2b5434 100644
+--- a/runtime/executor/llm_litert_npu_compiled_model_executor.cc
++++ b/runtime/executor/llm_litert_npu_compiled_model_executor.cc
+@@ -3665,11 +3665,22 @@ LlmLiteRtNpuCompiledModelExecutor::Create(
+     }
+   }
+   LlmExecutorSettings mutable_settings = executor_settings;
++  litert_lm_native::npu::ResolvedSettingsRecorder resolved_settings;
++  if (auto configured = mutable_settings.GetBackendConfig<NpuConfig>();
++      configured.ok()) {
++    resolved_settings.Configured(
++        litert_lm_native::npu::ConfiguredOptions(*configured));
++  }
+ 
++  bool has_npu_executor_metadata = false;
+   auto executor_metadata_status = resources.GetExecutorMetadata();
+   if (executor_metadata_status.ok() && *executor_metadata_status != nullptr) {
+     const auto* executor_metadata = *executor_metadata_status;
++    resolved_settings.ExecutorMetadata();
+     if (executor_metadata->has_llm_npu_executor_metadata()) {
++      has_npu_executor_metadata = true;
++      resolved_settings.NpuMetadata(litert_lm_native::npu::MetadataOptions(
++          executor_metadata->llm_npu_executor_metadata()));
+       // Failing to apply model metadata is not fatal: fall back to the user
+       // settings / runtime defaults, as before NPU metadata existed.
+       if (absl::Status status = mutable_settings.ResolveNpuSettings(
+@@ -3679,6 +3690,12 @@ LlmLiteRtNpuCompiledModelExecutor::Create(
+       }
+     }
+   }
++  if (!has_npu_executor_metadata) {
++    ABSL_LOG(WARNING)
++        << "The model has no LlmNpuExecutorMetadata. Handwritten NPU options "
++           "the engine settings leave unset resolve to false; a ringbuffer KV "
++           "cache still uses handwritten updates.";
++  }
+ 
+   bool enable_npu_debug_logging = false;
+   auto npu_config_status = mutable_settings.GetBackendConfig<NpuConfig>();
+@@ -3913,6 +3930,13 @@ LlmLiteRtNpuCompiledModelExecutor::Create(
+       cache_update_method = KVCacheUpdateMethod::kWH;
+     }
+   }
++  resolved_settings.Resolved(
++      npu_config_status.ok()
++          ? litert_lm_native::npu::ConfiguredOptions(*npu_config_status)
++          : litert_lm_native::npu::NpuOptions{},
++      context_groups[0].layout.uses_ringbuffer,
++      mask_update_method == MaskUpdateMethod::kWH,
++      cache_update_method == KVCacheUpdateMethod::kWH);
+ 
+   // We create the auxiliary components and start out with the smallest context
+   // size.
