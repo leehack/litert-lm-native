@@ -25,28 +25,6 @@ from qualification_scope import MATRIX
 
 
 class IosSourcePolicyTest(unittest.TestCase):
-    def test_missing_or_changed_source_gate_prevents_build(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            gate = root / "runtime/conversation/model_data_processor/BUILD"
-            gate.parent.mkdir(parents=True)
-            fixture = (Path(__file__).parent / "fixtures/ios_fst_gate.BUILD").read_text()
-            for text in ("", fixture.replace('"LITERT_LM_FST_CONSTRAINTS_DISABLED": "1"', '"OTHER": "1"'),
-                         fixture.replace(':litert_lm_fst_constraints_disabled": []', ':other": []', 1)):
-                gate.write_text(text)
-                with (patch.object(builder, "materialize_git_lfs_libraries", return_value=0),
-                      patch.object(builder, "verify_carried_dependency_pins"),
-                      patch.object(builder, "source_carries_prepared", return_value=False),
-                      patch.object(builder, "patch_asr_untimed_overlap"),
-                      patch.object(builder, "patch_stream_finish_reason"),
-                      patch.object(builder, "patch_stream_usage"),
-                      patch.object(builder, "patch_huggingface_token_bytes"),
-                      patch.object(builder, "apply_android_gpu_safety"),
-                      patch.object(builder, "run") as run):
-                    with self.assertRaisesRegex(RuntimeError, "gate"):
-                        builder.build_runtime(root, "ios", "arm64", "v0.20.2", "1")
-                    run.assert_not_called()
-
     def test_unknown_compatibility_tag_cannot_disable_policy(self) -> None:
         for tag in ("", "g" + "a" * 12, "v0.17.0-7"):
             with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "compatibility tag"):

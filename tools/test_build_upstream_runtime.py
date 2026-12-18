@@ -80,6 +80,21 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
         pins.start()
         self.addCleanup(pins.stop)
 
+    def test_windows_bazel_uses_git_bash_and_respects_an_explicit_shell(self) -> None:
+        program_files = r"C:\Program Files"
+        default_shell = str(Path(program_files) / "Git" / "bin" / "bash.exe")
+        for override in (None, r"C:\custom\bash.exe"):
+            with self.subTest(override=override):
+                environ = {"ProgramFiles": program_files}
+                if override is not None:
+                    environ["BAZEL_SH"] = override
+                windows = SimpleNamespace(name="nt", environ=environ)
+                with patch.object(build_upstream_runtime, "os", windows), patch.object(
+                    build_upstream_runtime.subprocess, "run"
+                ) as run:
+                    build_upstream_runtime.run(["bazel", "sync"], Path("."))
+                self.assertEqual(run.call_args.kwargs["env"]["BAZEL_SH"], override or default_shell)
+
     def test_source_build_rejects_an_older_compatibility_tag(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "historical native release ref"):
             build_upstream_runtime.build_runtime(Path("missing"), "macos", "arm64", "v0.20.0", None)
@@ -326,7 +341,6 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, patch.multiple(
             build_upstream_runtime,
             source_carries_prepared=MagicMock(return_value=True),
-            verify_upstream_fst_gate=DEFAULT,
             materialize_git_lfs_libraries=DEFAULT,
             bazel_command=DEFAULT,
             prepare_bridge_package=DEFAULT,
@@ -355,6 +369,13 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                     calls["fetch_audited_archives"].reset_mock()
                     with self.assertRaisesRegex(RuntimeError, "Bazel reached"):
                         build_upstream_runtime.build_runtime(root, platform, arch, TAG, None)
+                    command = calls["run"].call_args.args[0]
+                    if platform == "windows":
+                        self.assertIn("--config=windows_x86_64", command)
+                        self.assertNotIn("--config=windows", command)
+                    if platform == "ios":
+                        self.assertIn("--ios_minimum_os=13.0", command)
+                        self.assertFalse(any("FST_CONSTRAINTS" in option for option in command))
                     pins = calls["fetch_audited_archives"].call_args.args[-1]
                     self.assertEqual(workspace.read_text(encoding="utf-8"), original)
                     if platform == "linux":

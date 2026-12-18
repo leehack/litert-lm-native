@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-from ios_runtime_policy import provider_free_ios, validate_ios_directory
-
 import argparse
 import hashlib
 import plistlib
@@ -14,6 +12,9 @@ import zipfile
 from pathlib import Path
 
 from ios_framework_metadata import framework_minimum_os, validate_framework_metadata
+from ios_runtime_policy import (
+    fst_provider_removed, provider_free_ios, reject_provider_files, validate_ios_directory,
+)
 from litert_lm_symbols import (
     APPLE_METAL_ACCELERATOR_LIBRARY,
     APPLE_STATIC_GPU_ACCELERATOR_SYMBOLS,
@@ -378,10 +379,11 @@ def stage_slice(spec: dict, clean: bool, upstream_tag: str) -> Path:
 
     target_dir = BIN_DIR / "ios" / arch
     target_dir.mkdir(parents=True, exist_ok=True)
+    reject_provider_files(target_dir, upstream_tag)
     if clean:
         clean_staged_frameworks(target_dir)
     if provider_free_ios(upstream_tag):
-        validate_ios_directory(target_dir, remove_unused_provider=True)
+        validate_ios_directory(target_dir, remove_unused_provider=not fst_provider_removed(upstream_tag))
     supported_platform = (
         "iPhoneOS" if spec["sdk"] == "iphoneos" else "iPhoneSimulator"
     )
@@ -455,10 +457,11 @@ def stage_source_built_slice(spec: dict, clean: bool, upstream_tag: str) -> Path
     arch = spec["arch"]
     source = spec["framework_binary"]
     target_dir = BIN_DIR / "ios" / arch
+    reject_provider_files(target_dir, upstream_tag)
     if clean:
         clean_staged_frameworks(target_dir)
     if provider_free_ios(upstream_tag):
-        validate_ios_directory(target_dir, remove_unused_provider=True)
+        validate_ios_directory(target_dir, remove_unused_provider=not fst_provider_removed(upstream_tag))
     supported_platform = (
         "iPhoneOS" if spec["sdk"] == "iphoneos" else "iPhoneSimulator"
     )

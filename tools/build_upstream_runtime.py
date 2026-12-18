@@ -26,7 +26,7 @@ from asr_overlap_patch import (
     source_sha256,
 )
 from bazel_repository_provenance import release_workspace_rc, verify_resolved_archives
-from ios_runtime_policy import FST_DEFINE, provider_free_ios, validate_ios_directory, verify_upstream_fst_gate
+from ios_runtime_policy import fst_provider_removed, provider_free_ios, validate_ios_directory
 from download_utils import download_to_path
 from git_lfs_utils import materialize_git_lfs_libraries
 from gpu_environment_teardown import find_ndk_llvm_objdump, validate_library
@@ -175,7 +175,7 @@ RUNTIME_TARGETS = {
     },
     ("windows", "x64"): {
         "bazel_target": "//bridge:LiteRtLm.dll",
-        "bazel_config": "windows",
+        "bazel_config": "windows_x86_64",
         "output": "bazel-bin/bridge/LiteRtLm.dll",
         "library": "LiteRtLm.dll",
     },
@@ -296,6 +296,10 @@ def run(
     printable = " ".join(command)
     print(f"+ {printable}", flush=True)
     windows = os.name == "nt"
+    if windows:
+        env = (os.environ if env is None else env).copy()
+        program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+        env.setdefault("BAZEL_SH", str(Path(program_files) / "Git" / "bin" / "bash.exe"))
     return subprocess.run(
         subprocess.list2cmdline(command) if windows else command,
         cwd=cwd, env=env, check=True, shell=windows, text=True,
@@ -620,9 +624,6 @@ def build_runtime(
     if platform == "macos":
         options.append(f"--macos_minimum_os={MACOS_MINIMUM_OS}")
     if platform == "ios":
-        if provider_free_ios(upstream_tag):
-            verify_upstream_fst_gate(source_root)
-            options.append(FST_DEFINE)
         options.append("--ios_minimum_os=13.0")
     if jobs:
         options.append(f"--jobs={jobs}")
@@ -1041,7 +1042,10 @@ def main() -> int:
         stage_runtime_overrides(args.upstream_tag, args.platform, args.arch)
         stage_windows_vc_runtime(args.platform, args.arch)
         if args.platform == "ios" and provider_free_ios(args.upstream_tag):
-            validate_ios_directory(BIN_DIR / "ios" / args.arch, remove_unused_provider=True)
+            validate_ios_directory(
+                BIN_DIR / "ios" / args.arch,
+                remove_unused_provider=not fst_provider_removed(args.upstream_tag),
+            )
         normalize_linux_runtime_metadata(args.platform, args.arch)
         return 0
 
@@ -1072,7 +1076,10 @@ def main() -> int:
         stage_runtime_overrides(args.upstream_tag, args.platform, args.arch)
         stage_windows_vc_runtime(args.platform, args.arch)
         if args.platform == "ios" and provider_free_ios(args.upstream_tag):
-            validate_ios_directory(BIN_DIR / "ios" / args.arch, remove_unused_provider=True)
+            validate_ios_directory(
+                BIN_DIR / "ios" / args.arch,
+                remove_unused_provider=not fst_provider_removed(args.upstream_tag),
+            )
         normalize_linux_runtime_metadata(args.platform, args.arch)
     return 0
 

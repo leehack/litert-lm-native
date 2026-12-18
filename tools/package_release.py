@@ -15,9 +15,11 @@ from litert_lm_symbols import (
     uses_stream_chunk_api,
 )
 from prebuilt_overrides import prebuilt_override_manifest
-from ios_runtime_policy import provider_free_ios, validate_ios_directory, validate_ios_archives
+from ios_runtime_policy import (
+    provider_free_ios, reject_provider_files, validate_ios_archives, validate_ios_directory,
+)
 from release_version_policy import parse_upstream, validate_pair
-from validate_runtime_artifacts import stable_requires_official_assets
+from validate_runtime_artifacts import EXPECTED_OFFICIAL_RELEASE_ASSETS, stable_requires_official_assets
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +57,7 @@ def is_native_artifact(path: Path) -> bool:
     return any(Path(part).suffix in NATIVE_BUNDLE_EXTENSIONS for part in path.parts)
 
 
-def iter_artifacts() -> list[Path]:
+def iter_artifacts(upstream_tag: str | None) -> list[Path]:
     artifacts: list[Path] = []
     if BIN_DIR.exists():
         artifacts.extend(
@@ -70,10 +72,18 @@ def iter_artifacts() -> list[Path]:
             if path.is_file() and path.suffix in WEB_EXTENSIONS
         )
     if DIST_DIR.exists():
+        official_dir = (
+            DIST_DIR / "official" / upstream_tag
+            if upstream_tag in EXPECTED_OFFICIAL_RELEASE_ASSETS
+            else None
+        )
         artifacts.extend(
             path
             for path in DIST_DIR.rglob("*")
-            if path.is_file() and path.name.endswith(ARCHIVE_SUFFIXES)
+            if path.is_file() and (
+                path.name.endswith(ARCHIVE_SUFFIXES)
+                or (official_dir is not None and path.is_relative_to(official_dir))
+            )
         )
     return sorted(artifacts)
 
@@ -235,6 +245,8 @@ def build_manifest(
             f"for release {release_tag}"
         )
 
+    reject_provider_files(BIN_DIR, compatibility_tag)
+    reject_provider_files(DIST_DIR / "spm" / release_tag, compatibility_tag)
     if provider_free_ios(compatibility_tag):
         validate_ios_directory(BIN_DIR / "ios")
         validate_ios_archives(DIST_DIR / "spm" / release_tag)
@@ -243,7 +255,7 @@ def build_manifest(
     sums: list[str] = []
     platform_paths: dict[tuple[str, str], list[str]] = {}
     platform_accelerators: dict[tuple[str, str], set[str]] = {}
-    for path in iter_artifacts():
+    for path in iter_artifacts(upstream.tag):
         if path.is_relative_to(BIN_DIR):
             runtime, platform, arch = infer_bin_metadata(path)
         elif path.is_relative_to(DIST_DIR):
