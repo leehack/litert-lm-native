@@ -1,0 +1,87 @@
+# Verbatim excerpts of the LiteRT-LM v0.21.0 (a38b9962f8f24a65b23d2d870770e43d7da2c8f6) WORKSPACE.
+# buildifier: disable=load-on-top
+
+workspace(name = "litert_lm")
+
+# UPDATED = 2026-12-17
+LITERT_REF = "e12b78b3e474e4e6f35cb9d15258d3f4b6d9c765"
+
+LITERT_SHA256 = "4f39efbb32562f41101d70b3532523a1cb4ad65b9fec7591c28ce2ee1eb5ebc1"
+
+TENSORFLOW_REF = "2b1a2b68725aa6363c5d6c31ab131eb489a9e124"
+
+
+TENSORFLOW_SHA256 = "c0953922acf8b1384713017dbae9491182d33ffb3aae0dd7e4eb3441f9aa3ea2"
+
+ML_DRIFT_COMMIT = "22c0ba79714537e735efaa5cbb79589f066d5c95"
+
+ML_DRIFT_SHA256 = "6782a316f061d34240ae9226e77b6bfe7066fb13eda723f0109e43a9e85bd1c1"
+
+# TODO(b/579585878): Remove these pinned overrides once TENSORFLOW_REF includes
+# the Windows ARM64 MSVC fixes. Keep versions in sync with `@org_tensorflow`.
+
+# TODO(b/579585878): Upstream the neoni8mmbf16 fix to google/XNNPACK and remove
+# this override + third_party/xnnpack/ once TENSORFLOW_REF picks it up.
+# Gate neoni8mmbf16 on arm_bf16 so MSVC keeps ARM I8MM enabled.
+http_archive(
+    name = "XNNPACK",
+    patch_args = ["-p1"],
+    patches = ["@//third_party/xnnpack:windows_arm64.patch"],
+    sha256 = "0624bd9f4546f9cceb6aea8bb90079dcac0a00cad2610725a68847aa5d907cec",
+    strip_prefix = "XNNPACK-3d9b1d60035b59d6808abe82ca1ae5bfc05df5a0",
+    urls = [
+        "https://storage.googleapis.com/mirror.tensorflow.org/github.com/google/XNNPACK/archive/3d9b1d60035b59d6808abe82ca1ae5bfc05df5a0.zip",
+        "https://github.com/google/XNNPACK/archive/3d9b1d60035b59d6808abe82ca1ae5bfc05df5a0.zip",
+    ],
+)
+
+# [...]
+http_archive(
+    name = "org_tensorflow",
+    patches = ["@//third_party/tensorflow:tensorflow.patch"],
+    sha256 = TENSORFLOW_SHA256,
+    strip_prefix = "tensorflow-" + TENSORFLOW_REF,
+    url = "https://github.com/tensorflow/tensorflow/archive/" + TENSORFLOW_REF + ".tar.gz",
+)
+
+# [...]
+# Same one downloaded by tensorflow, but refer contrib/minizip.
+http_archive(
+    name = "minizip",
+    add_prefix = "minizip",
+    build_file = "@//third_party/minizip:minizip.BUILD",
+    sha256 = "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23",
+    strip_prefix = "zlib-1.3.1/contrib/minizip",
+    urls = [
+        "https://storage.googleapis.com/mirror.tensorflow.org/zlib.net/fossils/zlib-1.3.1.tar.gz",
+        "https://mirror.bazel.build/zlib.net/fossils/zlib-1.3.1.tar.gz",
+        "https://zlib.net/fossils/zlib-1.3.1.tar.gz",
+    ],
+)
+
+# [...]
+http_archive(
+    name = "litert",
+    patch_cmds = [
+        # @dawn//:webgpu_dawn in LiteRT's dawn.BUILD is headers-only; wire in LiteRT-LM's prebuilt Dawn shared library.
+        "sed -i -e 's|\"\\:dawn_native\",|\":dawn_native\", \"@//runtime/components:webgpu_dawn_shared_lib\",|g' third_party/dawn/dawn.BUILD",
+    ],
+    sha256 = LITERT_SHA256,
+    strip_prefix = "LiteRT-" + LITERT_REF,
+    url = "https://github.com/google-ai-edge/LiteRT/archive/" + LITERT_REF + ".tar.gz",
+)
+
+
+# [...]
+http_archive(
+    name = "ml_drift",
+    repo_mapping = {
+        "@fp16": "@FP16",
+        "@com_github_google_re2": "@com_googlesource_code_re2",
+    },
+    sha256 = ML_DRIFT_SHA256,
+    strip_prefix = "ml-drift-" + ML_DRIFT_COMMIT,
+    urls = [
+        "https://github.com/google-ai-edge/ml-drift/archive/" + ML_DRIFT_COMMIT + ".tar.gz",
+    ],
+)

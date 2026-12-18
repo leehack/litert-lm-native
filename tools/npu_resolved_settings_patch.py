@@ -8,8 +8,8 @@ PATCH_PATH = "native/bridge/npu_resolved_settings_v021.patch"
 # Preimages are the NPU observation postimages where both patches apply.
 SOURCES = {
     "runtime/executor/BUILD": (
-        "7fa90296cfbeb1bcd2e3a8bf79c2f3b8cea485f8173a8d3c14d56c5132574ece",
-        "da8808b6814c088ca28b4cb94eafd687e3e25760b7c57c7ededb0a70802a8d8c",
+        "ab12415a41fda0851b316205aeaf75e27dbf044e09bfae0db9ce7d664aa09449",
+        "f13b06f1a912c4403ec32cd30034a55ea30861c9d0bce6d27435edadc411c1bc",
     ),
     "runtime/executor/llm_litert_compiled_model_executor_factory.cc": (
         "52f51e86737a3575281c50ae3c8bb1e1366677dc7109ace3c589a09cb81d891e",

@@ -37,14 +37,7 @@ from litert_lm_symbols import (
     required_bridge_symbols,
     required_c_api_symbols,
 )
-from litert_source_pins import (
-    LITERT_ARCHIVE_SHA256,
-    LITERT_REF,
-    LITERT_UPSTREAM_POSTIMAGES,
-    NORMALIZED_LITERT_PATCH_SHA256,
-    UPSTREAM_LITERT_PATCH,
-    UPSTREAM_LITERT_PATCH_SHA256,
-)
+from litert_source_pins import LITERT_ARCHIVE_SHA256, LITERT_REF
 from litert_opencl_device_record_patch import (
     FORMAT as OPENCL_DEVICE_RECORD_FORMAT,
     PATCH_PATH as OPENCL_DEVICE_RECORD_PATCH_PATH,
@@ -94,7 +87,6 @@ from windows_dxc import stage_windows_dxc
 from windows_ml_drift_patch import (
     ML_DRIFT_ARCHIVE_SHA256,
     ML_DRIFT_REF,
-    verify_postimage as verify_windows_ml_drift_postimage,
     verify_windows_ml_drift_workspace,
 )
 import windows_runtime
@@ -275,10 +267,7 @@ def verify_litert_carry_postimages(source_root: Path, *, npu: bool = False) -> N
         FRESH_CACHE_SOURCES | WINDOWS_ANONYMOUS_MMAP_SOURCES | WINDOWS_MMAP_HANDLE_SOURCES
         | (NPU_SOURCES | OPENCL_DEVICE_RECORD_SOURCES if npu else {})
     )
-    postimages = LITERT_UPSTREAM_POSTIMAGES | {
-        name: postimage for name, (_, postimage) in carried_sources.items()
-    }
-    for name, postimage in postimages.items():
+    for name, (_, postimage) in carried_sources.items():
         source = repository / name
         if not source.is_file() or source_sha256(source.read_bytes()) != postimage:
             raise RuntimeError(f"LiteRT carry postimage mismatch for {name}; requalify")
@@ -366,9 +355,7 @@ def verify_litert_archive_pin(workspace: str) -> re.Match[str]:
 
 
 def litert_patch_list(*, npu: bool = False) -> str:
-    upstream = f"@//{UPSTREAM_LITERT_PATCH.parent.as_posix()}:{UPSTREAM_LITERT_PATCH.name}"
     patches = [
-        upstream,
         f"@//bridge:{Path(FRESH_CACHE_PATCH_PATH).name}",
         f"@//bridge:{Path(WINDOWS_ANONYMOUS_MMAP_PATCH_PATH).name}",
         f"@//bridge:{Path(WINDOWS_MMAP_HANDLE_PATCH_PATH).name}",
@@ -381,27 +368,6 @@ def litert_patch_list(*, npu: bool = False) -> str:
 
 def litert_archive_attributes(archive: re.Match[str], name: str) -> list[str]:
     return re.findall(rf'^[ \t]+{name}[ \t]*=[ \t]*(.*)$', archive[1], re.MULTILINE)
-
-
-def normalize_upstream_litert_patch(source_root: Path) -> None:
-    patch = source_root / UPSTREAM_LITERT_PATCH
-    if not patch.is_file():
-        raise RuntimeError("Missing upstream LiteRT patch; requalify")
-    data = patch.read_bytes().replace(b"\r\n", b"\n")
-    digest = source_sha256(data)
-    if digest == NORMALIZED_LITERT_PATCH_SHA256:
-        return
-    if digest != UPSTREAM_LITERT_PATCH_SHA256:
-        raise RuntimeError("Unexpected upstream LiteRT patch; requalify")
-    # The upstream patch uses -p0. Prefix only its file headers for Bazel's -p1 list.
-    normalized = re.sub(
-        rb'^(--- |\+\+\+ )(ml_drift_delegate/[^\n]+)$',
-        lambda match: match[1] + (b"a/" if match[1] == b"--- " else b"b/") + match[2],
-        data, flags=re.MULTILINE,
-    )
-    if source_sha256(normalized) != NORMALIZED_LITERT_PATCH_SHA256:
-        raise RuntimeError("Unexpected normalized upstream LiteRT patch; requalify")
-    patch.write_bytes(normalized)
 
 
 ML_DRIFT_VERIFIED_PLATFORMS = frozenset({"windows", "macos", "ios"})
@@ -423,12 +389,9 @@ def verify_carried_dependency_pins(
     if (patches not in ([litert_patch_list()], npu_patches)
             or litert_archive_attributes(archive, "patch_args") != ['["-p1"],']):
         raise RuntimeError("Unexpected LiteRT patch list or strip level; requalify")
-    patch = source_root / UPSTREAM_LITERT_PATCH
-    if not patch.is_file() or source_sha256(patch.read_bytes()) != NORMALIZED_LITERT_PATCH_SHA256:
-        raise RuntimeError("Missing or changed normalized upstream LiteRT patch; requalify")
     verify_patched_xnnpack_archive(workspace, compatibility_tag)
     if platform in ML_DRIFT_VERIFIED_PLATFORMS:
-        verify_windows_ml_drift_workspace(workspace, source_root)
+        verify_windows_ml_drift_workspace(workspace)
 
 
 def patch_upstream_workspace(
@@ -457,27 +420,26 @@ def patch_upstream_workspace(
         text = text.replace(needle, replacement)
     if patch_litert_carries:
         archive = verify_litert_archive_pin(text)
-        upstream = '["@//third_party/litert:litert.patch"],'
         strip_level = '["-p1"],'
         base = litert_patch_list()
         selected = litert_patch_list(npu=patch_npu)
         patches = litert_archive_attributes(archive, "patches")
         patch_args = litert_archive_attributes(archive, "patch_args")
         updated = archive[1]
-        if patches == [upstream] and not patch_args:
+        if not patches and not patch_args:
             updated, count = re.subn(
-                rf'^[ \t]+patches[ \t]*=[ \t]*{re.escape(upstream)}$',
-                f"    patch_args = {strip_level}\n    patches = {selected}", updated,
-                flags=re.MULTILINE,
+                r'^    sha256 = LITERT_SHA256,$',
+                f"    patch_args = {strip_level}\n    patches = {selected}\n"
+                "    sha256 = LITERT_SHA256,",
+                updated, flags=re.MULTILINE,
             )
             if count != 1:
-                raise RuntimeError("Unexpected upstream LiteRT patch declaration; requalify")
+                raise RuntimeError("Unexpected upstream LiteRT archive declaration; requalify")
         elif patch_args == [strip_level] and patches == [base] and patch_npu:
             updated = updated.replace(base, selected)
         elif patch_args != [strip_level] or patches != [selected]:
             raise RuntimeError("Unexpected LiteRT patch list or strip level; requalify")
         text = text[:archive.start(1)] + updated + text[archive.end(1):]
-        normalize_upstream_litert_patch(source_root)
     if patch_xnnpack_pf32_sme2:
         text = declare_patched_xnnpack(text)
     workspace.write_text(text, encoding="utf-8")
@@ -651,9 +613,6 @@ def build_runtime(
         run([*startup, "build", *options, bazel_target], source_root)
     verify_xnnpack_postimages(source_root)
     verify_litert_carry_postimages(source_root, npu=platform == "android")
-    if platform in ML_DRIFT_VERIFIED_PLATFORMS:
-        ml_drift = (source_root / "bazel-out").resolve().parents[2] / "external" / "ml_drift"
-        verify_windows_ml_drift_postimage(ml_drift)
 
     if "output" in target:
         output = source_root / target["output"]

@@ -7,12 +7,12 @@ from source_patch_utils import active_source_carries, apply_source_patch
 PATCH_PATH = "native/bridge/android_gpu_safety_v020.patch"
 SOURCES = {
     "c/BUILD": (
-        "cdd78f10cbc226bd45602f868dc07ae44bb9ed9ca1c9bf1c965fa9d47c6b34fe",
-        "78699dba1264eb02210c370d5741bcc8ab949cc368e3a3176be32a8feba41efb",
+        "c2d6ffa33af3f33675880809e1f22738f4876c2789e28a0b817362dc437aa235",
+        "151e74043e7f47296001bff659380b9a2c0d63ecaa8232fb691bb47a52b35ec9",
     ),
     "c/engine.cc": (
-        "7c74271da0c80577c3c5da42292d767b46b6397cf84a46d0ec57fe2a6f7bf736",
-        "5943f85e0effe76ceb6d3319ac98c6d6bec357ad305253f0eb2df19441330965",
+        "3c6ad33671d109a8a5699ef1a857d54cada074583828659a6515506d0ba08d3c",
+        "68334173c67f497484c51f42be3e28175895bd19b2015d2ef45313df673148b1",
     ),
 }
 

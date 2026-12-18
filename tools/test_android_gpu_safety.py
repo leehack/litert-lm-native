@@ -77,7 +77,7 @@ class AndroidGpuSafetyTest(unittest.TestCase):
                     refusal = (
                         "LITERT_LM_C_RETURN_IF_ERROR(\n"
                         "      litert_lm_native::PrepareAndroidGpuSafety(guarded_settings));"
-                        if tag in {"v0.20.1", "v0.20.2"}
+                        if tag in {"v0.20.1", "v0.20.2", "v0.21.0"}
                         else "if (!safety.ok()) return litert::lm::c::ToCStatus(safety);"
                     )
                     self.assertIn(refusal, selected)

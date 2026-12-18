@@ -13,7 +13,7 @@ class Tokenizer {
   virtual ~Tokenizer() = default;
   virtual TokenizerType GetTokenizerType() const = 0;
   virtual absl::StatusOr<std::vector<int>> TextToTokenIds(
-      absl::string_view) = 0;
+      absl::string_view) const = 0;
   virtual absl::StatusOr<int> TokenToId(absl::string_view) = 0;
   virtual absl::StatusOr<std::string> TokenIdsToText(absl::Span<const int>,
                                                      bool) = 0;

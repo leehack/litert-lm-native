@@ -7,28 +7,28 @@ from source_patch_utils import active_source_carries, apply_source_patch
 PATCH_PATH = "native/bridge/huggingface_token_bytes_v020.patch"
 SOURCES = {
     "runtime/components/constrained_decoding/BUILD": (
-        "dfce389070058c835975ca2f76d4858830156928b12131c53a5933cb522661f8",
-        "a73f1ba0602ed08e6b6c63042be557fed3a6d1815d92cf588d96a8d14cde4b6b",
+        "d7f39d0c85dd401b585d23e596a139999850507827a8fcc751048028f82bb522",
+        "90c3ba535c27aa79fa6ecb58b3955d52851fb65950922d04ae8aac55efc28a29",
     ),
     "runtime/components/constrained_decoding/llg_constraint_provider.cc": (
-        "793ec01ba12f7b0a4ae6d5ba75ab226ec064d5aaff3fdde7698115f927ca3122",
-        "722aaa0e0204e74ecf56bbd9675d59be3b6537d944074236606c279421a69e2d",
+        "5cf44da27af4fda504748e8cd0693b265f3fe437230e9919f737b6a93509e8e7",
+        "1472d61e281b68edce477a1fc2628959961548284e730d7fe407415f1b2d38f8",
     ),
     "support/tokenizer/BUILD": (
         "8d7f0fb096e24f468057dd4a4d276962e898693857dedb0743805be388117610",
         "117ab89ab377a2067b34f8ea84a9fdc2d054d0b3303a49c85f24ff3542660c01",
     ),
     "support/tokenizer/huggingface_tokenizer.cc": (
-        "ec69b3dff009ede39d82c1d280d859530cc3cc598b36a9c8cc94d986adf24c20",
-        "5853d97e37a62957331db217c9f5e4a2f5ef89e725f5417aac350232505edad6",
+        "a009cbb8b99d28bdbfaf46b3b36fbeb165789a2b382c5f2d2c7026a2c7fd99db",
+        "57bea0c19e669b058d222ee0b0721fb8842809e5295eee90a84cc9ac8b01567d",
     ),
     "support/tokenizer/huggingface_tokenizer.h": (
-        "b9c723c1314869d347a119378a978612f48ac6575317ca0aad41a3dabbacf74a",
-        "5623e1a7fe0e8723fca39c7902dd2b7a8b5f4f846a7e53b88b078e8c36a5d7cd",
+        "e50382dea206a9cda6a342f021179a93995d7efa1796931068d7094388647bf2",
+        "b207230ebb4beb3a526d3451478b3df3824e25bfb5d8be1c493c9525f6254fce",
     ),
     "support/tokenizer/tokenizer.h": (
-        "f80f9685c276c303bb3110203069ece92bcc61276db537baee50599eed2ad1da",
-        "b0ca05aa33fc0a6d7b735806383970e2f24e52d55db6c2bb8192b7123a20ae44",
+        "0fc03ac1ced4d33dfbcb68937d8d72eb0061fba9baafdbca87aeed85f3e6611a",
+        "c175acb7e8b655b7b30dcc34d66a0165625a406821900dc47d34a3a200aa9e15",
     ),
 }
 

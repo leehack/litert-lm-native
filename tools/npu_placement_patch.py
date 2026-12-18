@@ -17,8 +17,8 @@ LM_SOURCES = {
         "3b4501671414239c0e4018cdd5120e9e5b3f8845295a631236e726bd0a1d5a84",
     ),
     "runtime/executor/BUILD": (
-        "2820421d945e95b77df59006e0addb982756fb360ad04ba2409218d78ccaf862",
-        "7fa90296cfbeb1bcd2e3a8bf79c2f3b8cea485f8173a8d3c14d56c5132574ece",
+        "d7cf554879e31e5952a923aa28762c164be4998149b21b8027b59b6d619667dd",
+        "ab12415a41fda0851b316205aeaf75e27dbf044e09bfae0db9ce7d664aa09449",
     ),
     "runtime/executor/llm_litert_compiled_model_executor.cc": (
         "5d1ba4482ea92c5d374c32255c0f25713ed134a7e3f585efad4b553b28188e22",
@@ -43,20 +43,20 @@ LM_SOURCES = {
 }
 LITERT_SOURCES = {
     "litert/runtime/BUILD": (
-        "68140051e0d3ec389e4f9b075927ffaa0ee3d2b3992349a198c379d85bab498e",
-        "2a046e0431d50396b0dd38d1762317ee612d988976650cc7b720458f41a3d5c6",
+        "60683e9652f57a90a6d890e44758218a78467824c486298c840436ea8e7dcae3",
+        "0aac0b6b63b49490210b40a2c9356d359e154137358ccd547a2017dc48e53aa3",
     ),
     "litert/runtime/compiled_model.cc": (
-        "7723bdd7bb3ff5e723848231a51085dfb7ebbd57bfb7e316b3d491d30f4881a5",
-        "998216550a95532f123283896105fa46a7f303e572247388827b3d276de60889",
+        "03e700c140c1a136ee2e77d73e7daa22e832cc43d26bed0b2f2dbd6ab5c52c09",
+        "51271afe6ca282d9a3e319f18698d5ccc36941ffed2ea45bf66cdc76a852e496",
     ),
     "litert/runtime/compiled_model.h": (
-        "aab1d28e05225854aedff760c8d36655d1018bd8e96bc19566ee5f1cbf563d2a",
-        "ab0aad0502d357b89af9eba153bf853190ec0a41970ac99a4f9c268610b4e522",
+        "e75503dd12b87cb548af655201d22b0d1034d608baba3d1f2e54bb1713a2d4b9",
+        "ffb2574e05ae23d603cac6eb290c6b75562f152615ce48e281ae48cded493106",
     ),
     "litert/runtime/dispatch/BUILD": (
-        "87e7ae6f547c725d1014fcb55d885c894b96d8bc9b88bc11ab3560800a0bbfb8",
-        "44c25f9d48047880b2879ae56a8fbe2fe415a71ab2336ac66c391904920b8f04",
+        "108286ebfced0a675f1fa5e6b7bad120c07e8dc81c1e14b56c6029f5e3ad7b98",
+        "843c2abfb829ab9522ca597864ffb511f17d6cd62e241f4a1365e3a5f02d4374",
     ),
     "litert/runtime/dispatch/dispatch_delegate_kernel.cc": (
         "6c5530c0ce6a96deaa27d39b28db1dbaf709ea224d305a116c9e12f6308775d2",

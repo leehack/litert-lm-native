@@ -17,7 +17,7 @@ DISABLED_COMMIT = "76fa737a0b70fa506226b23432633e3781c2a470"
 SOURCES = {
     "src/configs/gemm-config.c": (
         PF32_SOURCES["src/configs/gemm-config.c"][1],
-        "fb5075c9e04c562d5c6ed702f18a68117682dd85c3286c9b2e2495c6b44d3f26",
+        "64f54964d9036d1c72d8560c9c33b2b0af8e5d6e21dbb5ae0c2202d3663da19a",
     ),
 }
 

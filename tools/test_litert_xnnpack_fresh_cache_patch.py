@@ -72,8 +72,8 @@ class LiteRtXnnpackFreshCachePatchTest(unittest.TestCase):
             "applies O_EXCL on Android": (
                 "+#if defined(__linux__) && !defined(__ANDROID__)", "+#if defined(__linux__)"),
             "drops the EEXIST check": (
-                "+        XNNPACK_RETURN_CHECK(errno == EEXIST, \"could not open file ('%s'): %s.\",\n"
-                "+                             file_path_.c_str(), strerror(errno));\n",
+                "+      XNNPACK_RETURN_CHECK(errno == EEXIST, \"could not open file ('%s'): %s.\",\n"
+                "+                           file_path_.c_str(), strerror(errno));\n",
                 ""),
             "always truncates": (
                 "+  if (needs_truncate) {\n"
