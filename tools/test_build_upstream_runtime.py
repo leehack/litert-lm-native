@@ -88,8 +88,8 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             calls["prepare_bridge_package"].return_value = []
             calls["run"].side_effect = [SimpleNamespace(stdout="graph"), RuntimeError("Bazel build reached")]
             with self.assertRaisesRegex(RuntimeError, "Bazel build reached"):
-                build_upstream_runtime.build_runtime(root, "android", "arm64", "v0.20.2", "8")
-            calls["patch_android_automatic_gpu"].assert_called_once_with(root, "v0.20.2")
+                build_upstream_runtime.build_runtime(root, "android", "arm64", "v0.21.0", "8")
+            calls["patch_android_automatic_gpu"].assert_called_once_with(root, "v0.21.0")
             calls["verify_executor_compile_actions"].assert_called_once_with("graph")
             query, build = (call.args[0] for call in calls["run"].call_args_list)
             self.assertIn("aquery", query)
@@ -100,7 +100,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             calls["run"].reset_mock(side_effect=True)
             calls["verify_executor_compile_actions"].side_effect = RuntimeError("unexpected GPU backend")
             with self.assertRaisesRegex(RuntimeError, "unexpected GPU backend"):
-                build_upstream_runtime.build_runtime(root, "android", "x64", "v0.20.2", "8")
+                build_upstream_runtime.build_runtime(root, "android", "x64", "v0.21.0", "8")
             self.assertEqual(calls["run"].call_count, 1)
 
     def test_android_v019_build_rejects_a_runtime_without_both_gpu_samplers(self) -> None:
@@ -131,11 +131,11 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "libLiteRtLm.so"
             output.write_bytes(b"[%s:%d] " + record + b"\0")
-            build_upstream_runtime.validate_android_opencl_device_record(output, "android", "v0.20.2")
+            build_upstream_runtime.validate_android_opencl_device_record(output, "android", "v0.21.0")
             output.write_bytes(b"[%s:%d] Created default OpenCL device.\0")
             with self.assertRaisesRegex(RuntimeError, "lacks the OpenCL device record"):
-                build_upstream_runtime.validate_android_opencl_device_record(output, "android", "v0.20.2")
-            for platform, tag in (("linux", "v0.20.2"), ("android", "v0.20.0"), ("android", "v0.19.1")):
+                build_upstream_runtime.validate_android_opencl_device_record(output, "android", "v0.21.0")
+            for platform, tag in (("linux", "v0.21.0"), ("android", "v0.20.0"), ("android", "v0.19.1")):
                 with self.subTest(platform=platform, tag=tag):
                     build_upstream_runtime.validate_android_opencl_device_record(output, platform, tag)
 
@@ -168,7 +168,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
     def test_main_rejects_shared_litert_on_both_build_paths(self) -> None:
         for source_root in (True, False):
             with self.subTest(source_root=source_root), tempfile.TemporaryDirectory() as temp:
-                argv = ["build_upstream_runtime.py", "--upstream-tag", "v0.20.2",
+                argv = ["build_upstream_runtime.py", "--upstream-tag", "v0.21.0",
                         "--platform", "linux", "--arch", "x64"]
                 if source_root:
                     argv += ["--source-root", temp]
@@ -521,7 +521,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
 
                 calls["run"].side_effect = run
                 args = ["build_upstream_runtime.py", "--source-root", str(root),
-                        "--upstream-tag", "v0.20.2", "--platform", "macos", "--arch", "arm64"]
+                        "--upstream-tag", "v0.21.0", "--platform", "macos", "--arch", "arm64"]
                 with patch("sys.argv", args), self.assertRaisesRegex(RuntimeError, message) as failure:
                     build_upstream_runtime.main()
                 compilations = [call for call in calls["run"].call_args_list if "build" in call.args[0]]
@@ -546,7 +546,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             root = Path(temp)
             (root / "WORKSPACE").write_text(workspace, encoding="utf-8")
             args = ["build_upstream_runtime.py", "--source-root", str(root),
-                    "--upstream-tag", "v0.20.2", "--platform", "macos", "--arch", "arm64"]
+                    "--upstream-tag", "v0.21.0", "--platform", "macos", "--arch", "arm64"]
             for fixture, option in fixtures:
                 with self.subTest(fixture=fixture), patch("sys.argv", args), patch.multiple(
                     build_upstream_runtime,
@@ -577,7 +577,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             message = "both WORKSPACE and WORKSPACE.bazel"
 
             args = ["build_upstream_runtime.py", "--source-root", str(root),
-                    "--upstream-tag", "v0.20.2", "--platform", "macos", "--arch", "arm64"]
+                    "--upstream-tag", "v0.21.0", "--platform", "macos", "--arch", "arm64"]
             with self.subTest(route="prepared"), patch("sys.argv", args), patch.object(
                 build_upstream_runtime, "patch_asr_untimed_overlap",
                 side_effect=RuntimeError("reached source patching"),
@@ -594,12 +594,12 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 side_effect=RuntimeError("reached workspace patching"),
             ) as patch_workspace:
                 with self.assertRaisesRegex(RuntimeError, message):
-                    build_upstream_runtime.download_upstream("v0.20.2", "v0.20.2", work_dir)
+                    build_upstream_runtime.download_upstream("v0.21.0", "v0.21.0", work_dir)
                 patch_workspace.assert_not_called()
 
             with self.subTest(route="verifier"), self.assertRaisesRegex(RuntimeError, message):
                 build_upstream_runtime.verify_carried_dependency_pins(
-                    root, "v0.20.2",
+                    root, "v0.21.0",
                 )
 
             for name in ("WORKSPACE", "WORKSPACE.bazel"):
@@ -610,24 +610,24 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
         parent_sha = "778916714cd43383f2204bc2f5114e18a25035b3f84b157776898e788bb2d49f"
         patched = patched_workspace()
         cases = (
-            ("alternate LiteRT archive", "v0.20.2", patched.replace(LITERT_REF, parent_ref)
+            ("alternate LiteRT archive", "v0.21.0", patched.replace(LITERT_REF, parent_ref)
              .replace(LITERT_ARCHIVE_SHA256, parent_sha), "Unexpected LITERT_REF"),
-            ("changed LiteRT digest", "v0.20.2",
+            ("changed LiteRT digest", "v0.21.0",
              patched.replace(LITERT_ARCHIVE_SHA256, parent_sha), "Unexpected LITERT_SHA256"),
-            ("archive overrides digest", "v0.20.2",
+            ("archive overrides digest", "v0.21.0",
              patched.replace("sha256 = LITERT_SHA256,", f'sha256 = "{parent_sha}",'),
              "Unexpected LiteRT archive sha256"),
-            ("shadowed LiteRT revision", "v0.20.2",
+            ("shadowed LiteRT revision", "v0.21.0",
              f'LITERT_REF="{parent_ref}"\n' + patched, "Unexpected LITERT_REF"),
-            ("XNNPACK digest drift", "v0.20.2",
+            ("XNNPACK digest drift", "v0.21.0",
              patched.replace(XNNPACK_SHA256, "0" * 64), "Unexpected XNNPACK archive"),
-            ("XNNPACK owner patches missing", "v0.20.2",
+            ("XNNPACK owner patches missing", "v0.21.0",
              UPSTREAM_WORKSPACE.replace(
                  "    sha256 = LITERT_SHA256,",
                  '    patch_args = ["-p1"],\n    patches = ' + build_upstream_runtime.litert_patch_list()
                  + "\n    sha256 = LITERT_SHA256,"),
              "Unexpected XNNPACK archive"),
-            ("LiteRT carries missing", "v0.20.2", UPSTREAM_WORKSPACE,
+            ("LiteRT carries missing", "v0.21.0", UPSTREAM_WORKSPACE,
              "Unexpected LiteRT patch list"),
         )
         for label, tag, workspace, message in cases:
@@ -796,7 +796,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
         with patch.object(
             package_upstream_prebuilts, "apply_prebuilt_override"
         ) as apply_override:
-            build_upstream_runtime.stage_runtime_overrides("v0.20.2", "android", "arm64")
+            build_upstream_runtime.stage_runtime_overrides("v0.21.0", "android", "arm64")
         apply_override.assert_called_once()
         selected = apply_override.call_args.args[0]
         self.assertEqual(selected.target_path, "bin/android/arm64/libwebgpu_dawn.so")
@@ -830,7 +830,7 @@ class SourceRootRerunTest(unittest.TestCase):
         source = Path(os.environ["LITERT_LM_CARRY_SOURCE"])
         root = Path(temp) / "source"
         paths = {
-            entry["source"] for entry in source_patch_manifest("v0.20.2")
+            entry["source"] for entry in source_patch_manifest("v0.21.0")
             if "@" not in entry["source"]
         }
         paths.add("WORKSPACE")
@@ -851,7 +851,7 @@ class SourceRootRerunTest(unittest.TestCase):
             ),
             self.assertRaisesRegex(RuntimeError, message),
         ):
-            build_upstream_runtime.build_runtime(root, platform, arch, "v0.20.2", None)
+            build_upstream_runtime.build_runtime(root, platform, arch, "v0.21.0", None)
 
     def snapshot(self, root: Path) -> dict[str, bytes]:
         return {

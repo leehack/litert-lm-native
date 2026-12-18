@@ -14,6 +14,7 @@ COMMIT = "924e79c91542761242244e4f1651851f822e4cbb"
 V0201_ORIGINAL_COMMIT = "12e5b6543934ee7a8707dbf8b8093dd232ce52d9"
 V0201_MOVED_COMMIT = "e88157cd09316fbc8d55956c9e46a05c61c31f42"
 V0202_COMMIT = "5a1cfa11ddc9c46c81a9641224ab4204c1ae8f83"
+V0210_COMMIT = "a38b9962f8f24a65b23d2d870770e43d7da2c8f6"
 V0201_BASELINE = {"tag": "v0.20.1", "commit": V0201_ORIGINAL_COMMIT}
 
 
@@ -207,8 +208,8 @@ class CheckUpstreamReleaseTest(unittest.TestCase):
         workflow = (
             Path(__file__).resolve().parents[1] / ".github/workflows/pr_release_qualification.yml"
         ).read_text(encoding="utf-8")
-        self.assertIn("  QUALIFICATION_UPSTREAM_TAG: v0.20.2", workflow.splitlines())
-        self.assertIn(f"  QUALIFICATION_UPSTREAM_COMMIT: {V0202_COMMIT}", workflow.splitlines())
+        self.assertIn("  QUALIFICATION_UPSTREAM_TAG: v0.21.0", workflow.splitlines())
+        self.assertIn(f"  QUALIFICATION_UPSTREAM_COMMIT: {V0210_COMMIT}", workflow.splitlines())
 
     def test_explicit_rebuild_may_reuse_commit_but_still_requires_assets(self) -> None:
         decision = evaluate_release(

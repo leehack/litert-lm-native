@@ -78,7 +78,7 @@ class XnnpackPf32Sme2PatchTest(unittest.TestCase):
         build_file = (REPO / "native/bridge/BUILD.bazel").read_text(encoding="utf-8")
         for patch_name in ("xnnpack_pf32_sme2.patch", "xnnpack_pqs8_qc4w_sme2.patch"):
             self.assertIn(f'"{patch_name}"', build_file)
-        verify_patched_xnnpack_archive(patched, "v0.20.2")
+        verify_patched_xnnpack_archive(patched, "v0.21.0")
 
     def test_workspace_declaration_fails_closed(self) -> None:
         patched = declare_patched_xnnpack(WORKSPACE)
@@ -98,7 +98,7 @@ class XnnpackPf32Sme2PatchTest(unittest.TestCase):
                      patched.replace(XNNPACK_SHA256, "0" * 64)):
             with self.subTest(verify=text[-60:]), self.assertRaisesRegex(
                     RuntimeError, "Unexpected XNNPACK archive"):
-                verify_patched_xnnpack_archive(text, "v0.20.2")
+                verify_patched_xnnpack_archive(text, "v0.21.0")
 
     def test_postimage_check_reads_every_source_in_the_bazel_external_repository(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -121,9 +121,9 @@ class XnnpackPf32Sme2PatchTest(unittest.TestCase):
                     build.verify_xnnpack_postimages(source_root)
 
     def test_manifest_records_each_xnnpack_source_before_the_qc4w_opt_out(self) -> None:
-        records = [r for r in source_patch_manifest("v0.20.2")
+        records = [r for r in source_patch_manifest("v0.21.0")
                    if r["id"] == "xnnpack-pf32-sme2"]
-        self.assertEqual(records[-len(SOURCES):], xnnpack_pf32_patch_manifest("v0.20.2"))
+        self.assertEqual(records[-len(SOURCES):], xnnpack_pf32_patch_manifest("v0.21.0"))
         patch_sha256 = hashlib.sha256((REPO / PATCH_PATH).read_bytes()).hexdigest()
         for record, (source, hashes) in zip(records[-len(SOURCES):], SOURCES.items()):
             self.assertEqual(record["id"], "xnnpack-pf32-sme2")

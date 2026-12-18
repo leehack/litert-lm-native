@@ -81,7 +81,7 @@ def mutation_controls(compiler: str, cflags: list[str], work_dir: Path) -> list[
 
 def qualify(work_dir: Path, tokenizer_json: Path | None = None,
             source_root: Path | None = None, mutations: bool = False, *,
-            upstream_tag: str = "v0.20.2", runtime_library: Path | None = None,
+            upstream_tag: str = "v0.21.0", runtime_library: Path | None = None,
             llguidance_include: Path | None = None,
             schema_json: Path | None = None,
             observed_output: Path | None = None) -> dict:
@@ -265,7 +265,7 @@ def main() -> None:
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--tokenizer-json", type=Path)
     parser.add_argument("--source-root", type=Path)
-    parser.add_argument("--upstream-tag", default="v0.20.2")
+    parser.add_argument("--upstream-tag", default="v0.21.0")
     parser.add_argument("--mutations", action="store_true")
     parser.add_argument("--runtime-library", type=Path)
     parser.add_argument("--llguidance-include", type=Path)

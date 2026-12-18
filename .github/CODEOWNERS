@@ -9,8 +9,9 @@
 /docs/android_protobuf_isolation.md @leehack
 /tools/fixtures/source_patches_v0200.json @leehack
 /tools/fixtures/source_patches_v0201.json @leehack
+/tools/fixtures/source_patches_v0202.json @leehack
 /tools/litert_source_pins.py @leehack
 /tools/windows_ml_drift_patch.py @leehack
 /tools/stream_usage_patch.py @leehack
-/native/bridge/stream_usage_v0201.patch @leehack
+/native/bridge/stream_usage_v021.patch @leehack
 /tools/litert_lm_usage_smoke.py @leehack

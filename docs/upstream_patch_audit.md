@@ -4,7 +4,9 @@ This is a historical record. The pre-v0.20.0 patch files and build commands
 below belong to their native release refs.
 
 For later baselines, see [v0.19 qualification](v019_qualification.md) and
-[v0.20 qualification](v020_qualification.md).
+[v0.20 qualification](v020_qualification.md),
+[v0.20.2 qualification](v0202_qualification.md) and
+[v0.21.0 qualification](v0210_qualification.md).
 Android C API 1.0 also has an owner [protobuf link-isolation policy](android_protobuf_isolation.md);
 it does not patch upstream sources or apply to v0.18 runtimes.
 

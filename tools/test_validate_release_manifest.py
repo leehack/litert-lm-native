@@ -93,6 +93,10 @@ class ValidateV021PackagingTest(unittest.TestCase):
                 package_release, "validate_ios_archives"
             ), patch.object(
                 package_release, "source_patch_manifest", return_value=[]
+            ), patch.object(
+                package_release, "prebuilt_override_manifest", return_value=[]
+            ), patch(
+                "validate_release_manifest.prebuilt_override_manifest", return_value=[]
             ), patch(
                 "validate_release_manifest.source_patch_manifest", return_value=[]
             ), patch(

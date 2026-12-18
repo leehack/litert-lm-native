@@ -38,6 +38,21 @@ V0_15_C_API_SYMBOLS = [
     b"litert_lm_stream_chunk_get_error",
 ]
 
+V1_2_C_API_SYMBOLS = [
+    b"litert_lm_stream_chunk_get_finish_reason",
+    b"litert_lm_stream_chunk_get_executor_stats_json",
+    b"litert_lm_stream_chunk_get_status_code",
+    b"litert_lm_conversation_optional_args_set_has_pending_message",
+    b"litert_lm_benchmark_info_get_init_to_first_token_time_in_second",
+    b"litert_lm_experimental_engine_settings_set_gpu_use_ir_model",
+    b"litert_lm_experimental_engine_settings_set_head_chunked_attention_mib",
+    b"litert_lm_experimental_engine_settings_set_kv_cache_type",
+    b"litert_lm_experimental_decision_engine_create",
+    b"litert_lm_experimental_decision_engine_create_from_engine",
+    b"litert_lm_experimental_decision_engine_decide",
+    b"litert_lm_experimental_decision_engine_delete",
+]
+
 NPU_PLACEMENT_SYMBOLS = [
     b"litert_lm_native_npu_abi_version",
     b"litert_lm_native_npu_preflight",
@@ -178,7 +193,7 @@ def uses_stream_chunk_api(upstream_tag: str) -> bool:
 
 
 ASR_BRIDGE_FIRST_BASELINE = (0, 16, 0)
-ASR_BRIDGE_LAST_QUALIFIED_BASELINE = (0, 20, 2)
+ASR_BRIDGE_LAST_QUALIFIED_BASELINE = (0, 21, 0)
 
 
 def has_asr_bridge(upstream_tag: str) -> bool:
@@ -256,4 +271,6 @@ def required_c_api_symbols(upstream_tag: str) -> list[bytes]:
         symbols.extend(V0_15_C_API_SYMBOLS)
     if uses_c_api_v1(upstream_tag):
         symbols.append(b"litert_lm_get_api_version")
+    if is_at_least(upstream_tag, (0, 21, 0)):
+        symbols.extend(V1_2_C_API_SYMBOLS)
     return symbols

@@ -954,7 +954,7 @@ def validate_runtime(output: Path, platform: str, upstream_tag: str) -> None:
 
 def require_source_build(compatibility_tag: str) -> None:
     if not active_source_carries(compatibility_tag):
-        raise RuntimeError("Use the historical native release ref to build LiteRT-LM before v0.20.2")
+        raise RuntimeError("Use the historical native release ref to build LiteRT-LM before v0.21.0")
 
 
 def main() -> int:

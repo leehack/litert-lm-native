@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Advance the source-built LiteRT-LM baseline to v0.21.0 with C API 1.2.0 (#171).
+- Remove the FST constraint provider from the iOS and macOS runtimes, prebuilts, XCFrameworks and manifest now that upstream deleted it.
+- Move the LiteRT, TensorFlow, ML Drift and XNNPACK pins with v0.21.0 and rework the WORKSPACE patcher for the upstream-declared XNNPACK.
+- Freeze the v0.20.2 carry inventory and require the C API 1.2 symbols from v0.21.0.
+- Admit v0.21.0 with its official upstream Apple and C API archives; v0.20.2 stays the last source-only stable tag.
 - Advance the source-built LiteRT-LM baseline to v0.20.2 with C API 1.1.0 (#168).
 - Retire the Windows file-descriptor carry now that upstream builds the C API with MSVC (#19).
 - Verify the upstream ML Drift Metal buffer-limit patch and its materialized postimages in Windows and Apple builds.

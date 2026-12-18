@@ -34,6 +34,7 @@ def source_patch_manifest(compatibility_tag: str) -> list[dict]:
     terminal_snapshots = {
         "v0.20.0": "source_patches_v0200.json",
         "v0.20.1": "source_patches_v0201.json",
+        "v0.20.2": "source_patches_v0202.json",
     }
     if compatibility_tag in terminal_snapshots:
         recorded = Path(__file__).resolve().parent / "fixtures" / terminal_snapshots[compatibility_tag]

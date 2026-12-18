@@ -9,6 +9,7 @@ from litert_lm_symbols import (
     ENGINE_SLOT_SYMBOLS,
     V0_15_C_API_SYMBOLS,
     V0_16_ASR_BRIDGE_SYMBOLS,
+    V1_2_C_API_SYMBOLS,
     has_asr_bridge,
     in_process_litert_abi_version,
     required_bridge_symbols,
@@ -33,6 +34,14 @@ class LiteRtLmSymbolsTest(unittest.TestCase):
         self.assertFalse(uses_stream_chunk_api("v0.14.0-native.2"))
         self.assertTrue(uses_stream_chunk_api("v0.15.0"))
 
+    def test_c_api_1_2_symbols_start_at_v0210(self) -> None:
+        v0202_symbols = required_c_api_symbols("v0.20.2")
+        v0210_symbols = required_c_api_symbols("v0.21.0")
+
+        self.assertTrue(set(V1_2_C_API_SYMBOLS).isdisjoint(v0202_symbols))
+        self.assertTrue(set(V1_2_C_API_SYMBOLS).issubset(v0210_symbols))
+        self.assertEqual(required_c_api_symbols("v0.21.0-1"), v0210_symbols)
+
     def test_asr_bridge_symbols_start_at_v016(self) -> None:
         v015_symbols = required_bridge_symbols("v0.15.0-native.3")
         v016_symbols = required_bridge_symbols("v0.16.0")
@@ -43,9 +52,9 @@ class LiteRtLmSymbolsTest(unittest.TestCase):
         self.assertTrue(has_asr_bridge("v0.16.0"))
 
     def test_asr_bridge_fails_closed_after_the_last_qualified_baseline(self) -> None:
-        for tag in ("v0.16.0", "v0.19.1", "v0.20.0-2", "v0.20.1", "v0.20.1-1", "v0.20.2", "v0.20.2-1"):
+        for tag in ("v0.16.0", "v0.19.1", "v0.20.0-2", "v0.20.1", "v0.20.1-1", "v0.20.2", "v0.20.2-1", "v0.21.0", "v0.21.0-1"):
             self.assertTrue(has_asr_bridge(tag), tag)
-        for tag in ("v0.20.3", "v0.21.0", "v99.0.0"):
+        for tag in ("v0.21.1", "v0.22.0", "v99.0.0"):
             with self.subTest(tag), self.assertRaisesRegex(RuntimeError, tag):
                 has_asr_bridge(tag)
             with self.subTest(tag), self.assertRaises(RuntimeError):

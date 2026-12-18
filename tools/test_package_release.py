@@ -23,11 +23,11 @@ class PackageReleaseTest(unittest.TestCase):
         with patch.object(package_release, "iter_artifacts", side_effect=AssertionError("release I/O")):
             with self.assertRaisesRegex(RuntimeError, "LiteRT-LM source carries have no explicit decision"):
                 package_release.build_manifest(
-                    upstream_tag="v0.20.3", upstream_commit=UPSTREAM_COMMIT,
-                    compatibility_tag="v0.20.3", release_tag="v0.20.3-1",
+                    upstream_tag="v0.21.1", upstream_commit=UPSTREAM_COMMIT,
+                    compatibility_tag="v0.21.1", release_tag="v0.21.1-1",
                     native_commit=NATIVE_COMMIT, official_upstream_assets=True)
 
-    def test_v0202_source_patch_provenance_is_emitted_and_validated(self) -> None:
+    def test_v0210_source_patch_provenance_is_emitted_and_validated(self) -> None:
         import hashlib
         from asr_overlap_patch import PATCH_PATH, PREIMAGE_SHA256, POSTIMAGE_SHA256
         from validate_release_manifest import validate_schema_2_identity
@@ -36,9 +36,9 @@ class PackageReleaseTest(unittest.TestCase):
                   patch.object(package_release, "provider_free_ios", return_value=False),
                   patch.object(package_release, "SHA256SUMS_PATH", Path(temp) / "SHA256SUMS")):
                 manifest = package_release.build_manifest(
-                    upstream_tag="v0.20.2", upstream_commit=UPSTREAM_COMMIT,
-                    compatibility_tag="v0.20.2", release_tag="v0.20.2",
-                    native_commit=NATIVE_COMMIT, official_upstream_assets=False)
+                    upstream_tag="v0.21.0", upstream_commit=UPSTREAM_COMMIT,
+                    compatibility_tag="v0.21.0", release_tag="v0.21.0",
+                    native_commit=NATIVE_COMMIT, official_upstream_assets=True)
             from stream_finish_reason_patch import (
                 PATCH_PATH as FINISH_REASON_PATCH_PATH,
                 SOURCES as FINISH_REASON_SOURCES,
@@ -84,9 +84,9 @@ class PackageReleaseTest(unittest.TestCase):
             self.assertEqual(records[0]["postimageSha256Lf"], POSTIMAGE_SHA256)
             def validate():
                 validate_schema_2_identity(
-                    manifest, upstream_tag="v0.20.2", upstream_commit=UPSTREAM_COMMIT,
-                    compatibility_tag="v0.20.2", native_commit=NATIVE_COMMIT,
-                    release_tag="v0.20.2")
+                    manifest, upstream_tag="v0.21.0", upstream_commit=UPSTREAM_COMMIT,
+                    compatibility_tag="v0.21.0", native_commit=NATIVE_COMMIT,
+                    release_tag="v0.21.0")
             validate()
             tampered = deepcopy(records)
             records[-1]["postimageSha256Lf"] = "0" * 64
@@ -99,6 +99,33 @@ class PackageReleaseTest(unittest.TestCase):
             del manifest["upstream"]["sourcePatches"]
             with self.assertRaisesRegex(SystemExit, "source patch provenance"):
                 validate()
+
+    def test_v0202_terminal_snapshot_rejects_incomplete_or_modified_records(self) -> None:
+        from validate_release_manifest import validate_schema_2_identity
+
+        inputs = {
+            "upstream_tag": "v0.20.2",
+            "upstream_commit": "5a1cfa11ddc9c46c81a9641224ab4204c1ae8f83",
+            "compatibility_tag": "v0.20.2",
+            "release_tag": "v0.20.2",
+            "native_commit": NATIVE_COMMIT,
+        }
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(package_release, "iter_artifacts", return_value=[]),
+            patch.object(package_release, "provider_free_ios", return_value=False),
+            patch.object(package_release, "SHA256SUMS_PATH", Path(temp) / "SHA256SUMS"),
+        ):
+            manifest = package_release.build_manifest(**inputs, official_upstream_assets=False)
+        self.assertEqual(validate_schema_2_identity(manifest, **inputs), ("v0.20.2", False))
+        records = manifest["upstream"]["sourcePatches"]
+        self.assertEqual(len(records), 56)
+        removed = records.pop()
+        with self.assertRaisesRegex(SystemExit, "Release manifest source patch provenance mismatch"):
+            validate_schema_2_identity(manifest, **inputs)
+        records.append({**removed, "postimageSha256Lf": "0" * 64})
+        with self.assertRaisesRegex(SystemExit, "Release manifest source patch provenance mismatch"):
+            validate_schema_2_identity(manifest, **inputs)
 
     def test_v0201_terminal_snapshot_rejects_incomplete_or_modified_records(self) -> None:
         from validate_release_manifest import validate_schema_2_identity

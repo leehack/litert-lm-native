@@ -39,11 +39,11 @@ class VerifyQualificationSourceTest(unittest.TestCase):
                 verify_source("v0.20.1", original)
             verify_source("v0.20.1", moved)
 
-    def test_v0202_retag_rejects_current_pin(self) -> None:
-        qualified = "5a1cfa11ddc9c46c81a9641224ab4204c1ae8f83"
+    def test_v0210_retag_rejects_current_pin(self) -> None:
+        qualified = "a38b9962f8f24a65b23d2d870770e43d7da2c8f6"
         with patch("verify_qualification_source.resolve_upstream_commit", return_value="a" * 40):
-            with self.assertRaisesRegex(ValueError, f"v0.20.2 moved: expected {qualified}"):
-                verify_source("v0.20.2", qualified)
+            with self.assertRaisesRegex(ValueError, f"v0.21.0 moved: expected {qualified}"):
+                verify_source("v0.21.0", qualified)
 
     def test_malformed_pin_fails_before_network(self) -> None:
         with patch("verify_qualification_source.resolve_upstream_commit") as resolve:

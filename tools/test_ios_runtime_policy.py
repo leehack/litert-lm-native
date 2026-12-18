@@ -153,19 +153,24 @@ class IosBinaryPolicyTest(unittest.TestCase):
             policy.validate_ios_directory(directory)
 
     def test_source_builder_finalizes_both_source_entry_paths(self) -> None:
-        for local_source in (False, True):
-            with self.subTest(local_source=local_source), tempfile.TemporaryDirectory() as tmp:
+        for local_source, stale_provider in ((False, False), (True, False), (False, True), (True, True)):
+            with self.subTest(local_source=local_source, stale_provider=stale_provider), \
+                    tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 output = self.build(root / "source", "LiteRtLm")
                 directory = root / "bin/ios/arm64"
-                provider = self.build(directory, "GemmaModelConstraintProvider")
-                arguments = ["builder", "--upstream-tag", "v0.20.2", "--platform", "ios", "--arch", "arm64"]
+                provider = self.build(directory, "GemmaModelConstraintProvider") if stale_provider else None
+                arguments = ["builder", "--upstream-tag", "v0.21.0", "--platform", "ios", "--arch", "arm64"]
                 if local_source:
                     arguments += ["--source-root", str(root / "source")]
                 with patch.object(sys, "argv", arguments), patch.object(builder, "BIN_DIR", root / "bin"), patch.object(builder, "download_upstream", return_value=root / "source"), patch.object(builder, "build_runtime", return_value=output), patch.object(builder, "validate_exported_symbols"), patch.object(builder, "validate_in_process_litert_linkage"), patch.object(builder, "stage_runtime_dependencies"), patch.object(builder, "stage_runtime_overrides"):
-                    self.assertEqual(builder.main(), 0)
-                self.assertFalse(provider.exists())
-                policy.validate_ios_directory(directory)
+                    if stale_provider:
+                        with self.assertRaisesRegex(RuntimeError, "Provider-free iOS inventory contains"):
+                            builder.main()
+                        self.assertTrue(provider.exists())
+                    else:
+                        self.assertEqual(builder.main(), 0)
+                        policy.validate_ios_directory(directory)
 
     def test_production_source_packager_gate_runs_before_staging(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
