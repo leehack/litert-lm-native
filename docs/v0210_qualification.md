@@ -57,6 +57,11 @@ Upstream finish reasons are `stop` (a stop token or the output budget),
 `max_tokens` (the context window filled) and `appended`. The carry keeps the
 bridge able to tell a stop token from the output budget.
 
+Upstream's SentencePiece patch now also admits a `"\0\0"` NORMAL BPE piece
+(v0.20.2 admitted only `"\0"`). The tokenizer qualifier accepts that piece and
+rejects three NULs, a NUL with other bytes, wrong piece types and wrong model
+types as before.
+
 ## Carry inventory
 
 The active baseline has 56 records across 14 carry IDs, the same shape as

@@ -62,8 +62,14 @@ int main(int argc, char **argv) {
     require(!bad.Load(model).ok(), "negative accepted");
     ++negatives;
   };
+  {
+    auto m = proto;
+    m.mutable_pieces(188)->set_piece(std::string(2, '\0'));
+    SentencePieceProcessor double_nul;
+    require(double_nul.Load(m).ok(), "v0.21 admits a double NUL piece");
+  }
   for (const auto &value : {std::string("a\0", 2), std::string("\0a", 2),
-                            std::string("a\0b", 3), std::string(2, '\0')}) {
+                            std::string("a\0b", 3), std::string(3, '\0')}) {
     auto m = proto;
     m.mutable_pieces(188)->set_piece(value);
     reject(m);
