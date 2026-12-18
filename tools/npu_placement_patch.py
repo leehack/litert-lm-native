@@ -17,7 +17,7 @@ LM_SOURCES = {
         "86d9402f88f2a12f85cd74582154653b3c30a8af142bc5b2e352a484af169483",
     ),
     "runtime/executor/BUILD": (
-        "ce83f62f3b8c1547bb1959121ede7995e1898ff5d288d7ecaf120dffa139f296",
+        "d7cf554879e31e5952a923aa28762c164be4998149b21b8027b59b6d619667dd",
         "062ef7798fdbd81873a4e01a59953019a59435ffd6f332882de78a9bff2bdbab",
     ),
     "runtime/executor/llm_litert_compiled_model_executor.cc": (
@@ -43,20 +43,20 @@ LM_SOURCES = {
 }
 LITERT_SOURCES = {
     "litert/runtime/BUILD": (
-        "68140051e0d3ec389e4f9b075927ffaa0ee3d2b3992349a198c379d85bab498e",
-        "2a046e0431d50396b0dd38d1762317ee612d988976650cc7b720458f41a3d5c6",
+        "60683e9652f57a90a6d890e44758218a78467824c486298c840436ea8e7dcae3",
+        "0aac0b6b63b49490210b40a2c9356d359e154137358ccd547a2017dc48e53aa3",
     ),
     "litert/runtime/compiled_model.cc": (
-        "7723bdd7bb3ff5e723848231a51085dfb7ebbd57bfb7e316b3d491d30f4881a5",
-        "998216550a95532f123283896105fa46a7f303e572247388827b3d276de60889",
+        "03e700c140c1a136ee2e77d73e7daa22e832cc43d26bed0b2f2dbd6ab5c52c09",
+        "51271afe6ca282d9a3e319f18698d5ccc36941ffed2ea45bf66cdc76a852e496",
     ),
     "litert/runtime/compiled_model.h": (
-        "aab1d28e05225854aedff760c8d36655d1018bd8e96bc19566ee5f1cbf563d2a",
-        "ab0aad0502d357b89af9eba153bf853190ec0a41970ac99a4f9c268610b4e522",
+        "e75503dd12b87cb548af655201d22b0d1034d608baba3d1f2e54bb1713a2d4b9",
+        "ffb2574e05ae23d603cac6eb290c6b75562f152615ce48e281ae48cded493106",
     ),
     "litert/runtime/dispatch/BUILD": (
-        "87e7ae6f547c725d1014fcb55d885c894b96d8bc9b88bc11ab3560800a0bbfb8",
-        "44c25f9d48047880b2879ae56a8fbe2fe415a71ab2336ac66c391904920b8f04",
+        "108286ebfced0a675f1fa5e6b7bad120c07e8dc81c1e14b56c6029f5e3ad7b98",
+        "843c2abfb829ab9522ca597864ffb511f17d6cd62e241f4a1365e3a5f02d4374",
     ),
     "litert/runtime/dispatch/dispatch_delegate_kernel.cc": (
         "6c5530c0ce6a96deaa27d39b28db1dbaf709ea224d305a116c9e12f6308775d2",

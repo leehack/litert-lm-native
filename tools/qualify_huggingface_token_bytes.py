@@ -14,6 +14,7 @@ import subprocess
 from huggingface_token_bytes_patch import apply as apply_token_bytes_patch, SOURCES
 
 REPO = Path(__file__).resolve().parents[1]
+LLGUIDANCE_V2_TAGS = {"v0.20.1", "v0.20.2", "v0.21.0"}
 
 
 def vocabulary_fixture(config: dict) -> dict:
@@ -136,7 +137,7 @@ def qualify(work_dir: Path, tokenizer_json: Path | None = None,
         apply_token_bytes_patch(patched, upstream_tag)
         source_binary = work_dir / "huggingface_tokenizer_source_test"
         packages = ["absl_statusor", "absl_leak_check", "absl_status_macros", "absl_flat_hash_set"]
-        if upstream_tag in {"v0.20.1", "v0.20.2"}:
+        if upstream_tag in LLGUIDANCE_V2_TAGS:
             packages += ["absl_log", "absl_strings", "absl_synchronization"]
         flags = shlex.split(subprocess.check_output(
             ["pkg-config", "--cflags", "--libs", *packages], text=True))
@@ -147,7 +148,7 @@ def qualify(work_dir: Path, tokenizer_json: Path | None = None,
                         str(patched / "runtime/components/constrained_decoding/llg_constraint_provider.cc"),
                         str(REPO / "tests/huggingface_token_bytes/tokenizer_source_test.cc"),
                         *flags, "-o", str(source_binary)]
-        if upstream_tag in {"v0.20.1", "v0.20.2"}:
+        if upstream_tag in LLGUIDANCE_V2_TAGS:
             source_command.insert(1, "-DLITERT_LM_LLGUIDANCE_V2")
         subprocess.run(source_command, check=True, timeout=120)
         subprocess.run([str(source_binary.resolve()), *command[1:]],

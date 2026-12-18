@@ -89,7 +89,7 @@ class V020DecisionsTest(unittest.TestCase):
         self.assertEqual(
             by_id["litert-windows-mmap-handle"]["path"],
             "native/bridge/litert_windows_mmap_handle_v0201.patch")
-        self.assertEqual(XNNPACK_COMMIT, "d89ef6669a14db203b3b7935b1b3862cb63fb6df")
+        self.assertEqual(XNNPACK_COMMIT, "3d9b1d60035b59d6808abe82ca1ae5bfc05df5a0")
         self.assertEqual(prebuilt_overrides("v0.19.1"), ())
         with self.assertRaisesRegex(RuntimeError, "no explicit decision"):
             source_patch_manifest("v0.20.3")
