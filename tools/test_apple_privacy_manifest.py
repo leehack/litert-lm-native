@@ -92,10 +92,7 @@ class DeclarationTests(unittest.TestCase):
     def test_each_framework_declares_only_its_audited_reasons(self) -> None:
         self.assertEqual(
             {
-                ("LiteRtLm", "ios"): {
-                    validator.FILE_TIMESTAMP: MODEL_FILES,
-                    validator.SYSTEM_BOOT_TIME: ("35F9.1",),
-                },
+                ("LiteRtLm", "ios"): {validator.FILE_TIMESTAMP: MODEL_FILES},
                 ("LiteRtLm", "macos"): {validator.FILE_TIMESTAMP: MODEL_FILES},
                 ("CLiteRTLM", "ios"): {},
                 (METAL, "ios"): {
