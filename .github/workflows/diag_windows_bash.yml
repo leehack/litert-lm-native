@@ -1,0 +1,55 @@
+name: Diag Windows bash
+on:
+  pull_request:
+    paths: [".github/workflows/diag_windows_bash.yml"]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Locate shells
+        shell: cmd
+        run: |
+          where bash
+          where sed
+          where bazelisk
+      - name: Run the rules_android command directly
+        shell: bash
+        run: |
+          type -a bash
+          mkdir t && cd t
+          curl -sL -o r.tgz https://github.com/bazelbuild/rules_android/releases/download/v0.6.0/rules_android-v0.6.0.tar.gz
+          tar xzf r.tgz
+          cd rules_android-0.6.0
+          ls toolchains/android_sdk
+          sed -i -e 's|@androidsdk//:sdk|:toolchain_type|g' toolchains/android_sdk/BUILD; echo "rc=$?"
+      - name: Run it from a repository rule
+        shell: bash
+        env:
+          USE_BAZEL_VERSION: 7.6.1
+        run: |
+          mkdir probe && cd probe
+          touch BUILD
+          printf 'load(":r.bzl", "probe")\nprobe(name = "probe")\n' > WORKSPACE
+          cat > r.bzl <<'EOS'
+          def _impl(ctx):
+              ctx.download_and_extract(
+                  url = ["https://github.com/bazelbuild/rules_android/releases/download/v0.6.0/rules_android-v0.6.0.tar.gz"],
+                  sha256 = "af84b69ab3d16dd1a41056286e6511f147a94ccea995603e13e934c915c1631c",
+                  stripPrefix = "rules_android-0.6.0",
+              )
+              lines = []
+              for cmd in [
+                  "echo hi",
+                  "type -a bash; type -a sed; echo $PATH",
+                  "sed -i -e 's|@androidsdk//:sdk|:toolchain_type|g' toolchains/android_sdk/BUILD",
+              ]:
+                  res = ctx.execute(["bash", "-c", cmd])
+                  lines.append("[%s] rc=%d\nstdout=%s\nstderr=%s" % (cmd, res.return_code, res.stdout, res.stderr))
+              ctx.file("BUILD", "")
+              fail("\n".join(lines))
+          probe = repository_rule(implementation = _impl)
+          EOS
+          bazelisk --nohome_rc --nosystem_rc build --noenable_bzlmod @probe//:all || true
