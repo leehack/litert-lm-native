@@ -55,7 +55,11 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                     build_upstream_runtime.subprocess, "run"
                 ) as run:
                     build_upstream_runtime.run(["bazel", "sync"], Path("."))
-                self.assertEqual(run.call_args.kwargs["env"]["BAZEL_SH"], override or default_shell)
+                env = run.call_args.kwargs["env"]
+                self.assertEqual(env["BAZEL_SH"], override or default_shell)
+                git_bin = Path(override or default_shell).parent
+                self.assertEqual(
+                    env["PATH"].split(";")[:2], [str(git_bin), str(git_bin.parent / "usr" / "bin")])
 
     def test_source_build_rejects_an_older_compatibility_tag(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "historical native release ref"):

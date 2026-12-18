@@ -289,6 +289,11 @@ def run(
         env = (os.environ if env is None else env).copy()
         program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
         env.setdefault("BAZEL_SH", str(Path(program_files) / "Git" / "bin" / "bash.exe"))
+        # TensorFlow repository rules run patch_cmds as ["bash", "-c", ...]; the
+        # runner's System32 bash is a WSL launcher with no distribution.
+        git_bin = Path(env["BAZEL_SH"]).parent
+        env["PATH"] = ";".join(
+            [str(git_bin), str(git_bin.parent / "usr" / "bin"), env.get("PATH", "")])
     return subprocess.run(
         subprocess.list2cmdline(command) if windows else command,
         cwd=cwd, env=env, check=True, shell=windows, text=True,
