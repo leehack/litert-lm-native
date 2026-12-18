@@ -112,7 +112,7 @@ class StreamUsagePatchTest(unittest.TestCase):
         self.assertEqual(len(scheduling), 2)
         hunks = postimage_hunks("runtime/conversation/conversation.cc")
         expected = " ".join("""
-            if (!message.ok() || message->is_null()) {
+            if (!message.ok() || IsEndOfTurnMessage(*message)) {
               // An error can leave a prefill or decode step partly counted.
               SetLastNativeUsage(message.ok() || absl::IsCancelled(message.status())
                                      ? usage_turn->Finalize()
@@ -161,8 +161,8 @@ class StreamUsagePatchTest(unittest.TestCase):
                      patch.object(build_upstream_runtime, "bazel_command", return_value=["bazel"]), \
                      patch.object(build_upstream_runtime, "run", side_effect=RuntimeError("captured build")) as run:
                     with self.assertRaisesRegex(RuntimeError, "captured build"):
-                        build_upstream_runtime.build_runtime(root, platform, arch, "v0.20.2", "3")
-                apply.assert_called_once_with(root, "v0.20.2")
+                        build_upstream_runtime.build_runtime(root, platform, arch, "v0.21.0", "3")
+                apply.assert_called_once_with(root, "v0.21.0")
                 self.assertEqual(order, ["finish", "usage", "npu", "npu settings"][
                     :4 if platform == "android" else 2])
                 self.assertIn(BAZEL_DEFINE, run.call_args.args[0])
@@ -173,17 +173,17 @@ class StreamUsagePatchTest(unittest.TestCase):
             for name in SOURCES:
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text("// not the audited v0.20.2 source\n")
+                path.write_text("// not the audited v0.21.0 source\n")
             with self.assertRaisesRegex(RuntimeError, "requalify the stream usage patch"):
-                build_upstream_runtime.patch_stream_usage(root, "v0.20.2")
-            build_upstream_runtime.patch_stream_usage(root, "v0.20.0")
+                build_upstream_runtime.patch_stream_usage(root, "v0.21.0")
+            build_upstream_runtime.patch_stream_usage(root, "v0.20.2")
 
     def test_manifest_records_every_patched_source(self) -> None:
-        records = usage_patch_manifest("v0.20.2")
+        records = usage_patch_manifest("v0.21.0")
         self.assertEqual({r["source"]: (r["preimageSha256Lf"], r["postimageSha256Lf"])
                           for r in records}, SOURCES)
         self.assertEqual({r["id"] for r in records}, {"stream-usage"})
-        self.assertEqual(usage_patch_manifest("v0.20.0"), [])
+        self.assertEqual(usage_patch_manifest("v0.20.2"), [])
 
 
 if __name__ == "__main__":

@@ -4,20 +4,20 @@ from pathlib import Path
 
 from source_patch_utils import active_source_carries, apply_source_patch
 
-PATCH_PATH = "native/bridge/npu_resolved_settings_v0201.patch"
+PATCH_PATH = "native/bridge/npu_resolved_settings_v021.patch"
 # Preimages are the NPU observation postimages where both patches apply.
 SOURCES = {
     "runtime/executor/BUILD": (
-        "062ef7798fdbd81873a4e01a59953019a59435ffd6f332882de78a9bff2bdbab",
-        "8ccdcb9efd27e9bcb1d5021cb262e4f95a3d10c1583478757f6581d0bd31ff4e",
+        "7fa90296cfbeb1bcd2e3a8bf79c2f3b8cea485f8173a8d3c14d56c5132574ece",
+        "da8808b6814c088ca28b4cb94eafd687e3e25760b7c57c7ededb0a70802a8d8c",
     ),
     "runtime/executor/llm_litert_compiled_model_executor_factory.cc": (
         "52f51e86737a3575281c50ae3c8bb1e1366677dc7109ace3c589a09cb81d891e",
         "f41d4d762fbff1a210762b23fec89cd7bdbce662f2e824d5128f0a23dc4d65a7",
     ),
     "runtime/executor/llm_litert_npu_compiled_model_executor.cc": (
-        "76a1c5da1d3a64828d55ccc24e6243980e3414b3c515cedbe0f64f9413a78eb5",
-        "5532ae677edb5d5260a7f8a3e0c75cae0d824a508fb1ecf5a0da5c26502d8a43",
+        "7b2ff5b773c34a2e14e5a72af338f451cba169e66c6649559db98ef21326d32e",
+        "47e28442299415632969bd634bdb19562c35068509460f4ef893e922bdf9d538",
     ),
 }
 

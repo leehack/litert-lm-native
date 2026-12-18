@@ -5,40 +5,40 @@ from pathlib import Path
 from litert_source_pins import LITERT_REF
 from source_patch_utils import active_source_carries, apply_source_patch
 
-LM_PATCH = "native/bridge/npu_placement_lm_v020.patch"
+LM_PATCH = "native/bridge/npu_placement_lm_v021.patch"
 LITERT_PATCH = "native/bridge/npu_placement_litert_v020.patch"
 LM_SOURCES = {
     "runtime/conversation/BUILD": (
-        "ca6f5ac98e8221b4c807daabbbdea04979bf9ed0ce2a03c34d8a97b79d2d6a4c",
-        "046729491a7cab55e260890b2e6ab419a36b1319fff2088a0e8c53734d284df4",
+        "e4b12e28bf51ad029d6d9c4f542c6b6bd5a34276bbb8f9b0cfb829c8fc8f1f96",
+        "81be6e9fee280aa07a03c8133e5ce98d27b8517e0be2662eeaa10d753e9bfe35",
     ),
     "runtime/conversation/conversation.cc": (
-        "ffe1180fbc4147b84708695e8cbd39ff63c69edd76531449b448a08a217e99d5",
-        "86d9402f88f2a12f85cd74582154653b3c30a8af142bc5b2e352a484af169483",
+        "ca30bd2fed4b960290bf5f0c0abf917b60b9703d3d54b26b40caeb3d452957bc",
+        "3b4501671414239c0e4018cdd5120e9e5b3f8845295a631236e726bd0a1d5a84",
     ),
     "runtime/executor/BUILD": (
-        "ce83f62f3b8c1547bb1959121ede7995e1898ff5d288d7ecaf120dffa139f296",
-        "062ef7798fdbd81873a4e01a59953019a59435ffd6f332882de78a9bff2bdbab",
+        "2820421d945e95b77df59006e0addb982756fb360ad04ba2409218d78ccaf862",
+        "7fa90296cfbeb1bcd2e3a8bf79c2f3b8cea485f8173a8d3c14d56c5132574ece",
     ),
     "runtime/executor/llm_litert_compiled_model_executor.cc": (
-        "4ccb5ef331ab7d10927d618fee8041cf030500700646efeb2aab0e57c3212c32",
-        "eb2954454361439c9c80238fcde11500548f3c2ea5698d591b49b21106156be2",
+        "5d1ba4482ea92c5d374c32255c0f25713ed134a7e3f585efad4b553b28188e22",
+        "58ec4b68bf6dd442e7ab096e107aab08671dd826f8c60aebd41fb78c5e445451",
     ),
     "runtime/executor/llm_litert_npu_compiled_model_executor.cc": (
-        "080f3e4121f0fbed33b1f9685fa1bd615d5cd0378d67f5a7e83e2eb4f0c1df7f",
-        "76a1c5da1d3a64828d55ccc24e6243980e3414b3c515cedbe0f64f9413a78eb5",
+        "e3323f660c52e15fab7c897d139f8ddf317c87536e26d911edc8c3fffabad0c5",
+        "7b2ff5b773c34a2e14e5a72af338f451cba169e66c6649559db98ef21326d32e",
     ),
     "runtime/framework/resource_management/BUILD": (
-        "deb0674596fa62c008f48b66c3f13ae24f7e51a01d42d90d7f3c6024c4604d08",
-        "ebb8b8c230c5db5e6941f4d7bbaaa0e5a2534062df20046081cbfde531c7e8ab",
+        "b23cc3c78a8c3163855b7b84c51acbb846c4fd7a8bc13ef0f5749af308611e43",
+        "0f2baea5784f6c1f2cf6f9130c3f4c1778a43d42a4a99c0deb66b60c752e9c55",
     ),
     "runtime/framework/resource_management/serial_execution_manager.cc": (
-        "cbc61a47697eee6618f5961c898c68fa4100f678ae39a583353642dc36e8bd4a",
-        "8f4f07421b8d37f91f41a5a1d5af233656d7d711571447bb9d892464663d4495",
+        "558fed761995955dd9120f6f3645d410bd7189ed04768b019db264cbdab17a3d",
+        "479171a4176e94bdedc5f591945963f7e27614b8bed10d23512366e10debb6ba",
     ),
     "runtime/framework/resource_management/threaded_execution_manager.cc": (
-        "38379da1009cdee5d69efbd7ed30df0a7e531cb7ac988f069841e965b70c5e60",
-        "f43765ff6b15814ff158e8e50c3f15d1aab4ce0167fe87b5b4207b6d147da46b",
+        "2c969f4fb17d8de02e35b24bbe45e856bf532e24e5edfec4df71ba02f404768f",
+        "3bb28964327d27cc17afa154dd1a41483b8b53f087042fae1dbefbf28cb9764e",
     ),
 }
 LITERT_SOURCES = {

@@ -1,8 +1,11 @@
 diff --git a/runtime/executor/BUILD b/runtime/executor/BUILD
-index 6d3bf97..8203786 100644
+index b890c55..36802fa 100644
 --- a/runtime/executor/BUILD
 +++ b/runtime/executor/BUILD
-@@ -608,48 +608,49 @@ cc_library(
+@@ -662,50 +662,51 @@ cc_test(
+ 
+ cc_library(
+     name = "llm_processed_context",
      hdrs = ["llm_processed_context.h"],
      deps = [
          ":llm_executor_io_types",
@@ -17,8 +20,6 @@ index 6d3bf97..8203786 100644
      hdrs = ["llm_litert_compiled_model_executor_factory.h"],
      defines = select({
          "//build_config:disable_npu_backend": ["LITERT_DISABLE_NPU"],
-         "//conditions:default": [],
-     }) + select({
          "//conditions:default": [],
      }),
      deps = [
@@ -49,14 +50,16 @@ index 6d3bf97..8203786 100644
      ] + select({
          "//build_config:disable_npu_backend": [],
          "//conditions:default": [":llm_litert_npu_compiled_model_executor"],
-     }) + select({
-         "//conditions:default": [],
      }),
+ )
+ 
+ cc_test(
 diff --git a/runtime/executor/llm_litert_compiled_model_executor_factory.cc b/runtime/executor/llm_litert_compiled_model_executor_factory.cc
 index 00a39a2..a0a5b2a 100644
 --- a/runtime/executor/llm_litert_compiled_model_executor_factory.cc
 +++ b/runtime/executor/llm_litert_compiled_model_executor_factory.cc
-@@ -7,48 +7,49 @@
+@@ -6,50 +6,51 @@
+ //
  //      http://www.apache.org/licenses/LICENSE-2.0
  //
  // Unless required by applicable law or agreed to in writing, software
@@ -106,7 +109,9 @@ index 00a39a2..a0a5b2a 100644
  namespace litert::lm {
  namespace {
  
-@@ -280,48 +281,49 @@ CreateCpuOrGpuLlmLiteRtCompiledModelExecutor(
+ // The value used by the converter to annotate a dimension as dynamic in models.
+@@ -279,50 +280,51 @@ CreateCpuOrGpuLlmLiteRtCompiledModelExecutor(
+             executor_settings, lrt_env, std::move(compiled_model), resources,
              std::move(embedding_lookup), std::move(per_layer_embedding_lookup),
              std::move(compiled_mtp_drafter_model)));
    }
@@ -156,11 +161,13 @@ index 00a39a2..a0a5b2a 100644
        return CreateNpuLlmLiteRtCompiledModelExecutor(executor_settings, lrt_env,
                                                       resources);
      default:
+       return absl::InvalidArgumentError(
 diff --git a/runtime/executor/llm_litert_npu_compiled_model_executor.cc b/runtime/executor/llm_litert_npu_compiled_model_executor.cc
-index 9cbcf44..435f655 100644
+index 98b1f3f..e2b5434 100644
 --- a/runtime/executor/llm_litert_npu_compiled_model_executor.cc
 +++ b/runtime/executor/llm_litert_npu_compiled_model_executor.cc
-@@ -3281,62 +3281,79 @@ absl::Status LlmLiteRtNpuCompiledModelExecutor::ResizeAuxiliaryMaskInputs(
+@@ -3643,64 +3643,81 @@ absl::Status LlmLiteRtNpuCompiledModelExecutor::ResizeAuxiliaryMaskInputs(
+       npu_auxiliary_compiled_model.FindSignature(
            group.verify_aux_signatures.mask)) {
      LITERT_RETURN_IF_ERROR(NpuDynamismHelper::ResizeDynamicMaskInputs(
          npu_auxiliary_compiled_model, group.verify_aux_signatures.mask,
@@ -240,7 +247,9 @@ index 9cbcf44..435f655 100644
  
    const proto::LlmMetadata* llm_metadata = nullptr;
    if (auto metadata_status = resources.GetLlmMetadata(); metadata_status.ok()) {
-@@ -3529,48 +3546,55 @@ LlmLiteRtNpuCompiledModelExecutor::Create(
+     llm_metadata = *metadata_status;
+@@ -3891,50 +3908,57 @@ LlmLiteRtNpuCompiledModelExecutor::Create(
+   }
  
    MaskUpdateMethod mask_update_method = MaskUpdateMethod::kModel;
    // Models with a ringbuffer must use the handwritten KV cache update path
@@ -296,3 +305,4 @@ index 9cbcf44..435f655 100644
        NpuMask::Create(mask_update_method,
                        &npu_auxiliary_context.npu_auxiliary_compiled_model,
                        first_prefill_sigs.mask, first_decode_aux_sigs.mask,
+                       first_verify_aux_sigs.mask, first_prefill_in,
