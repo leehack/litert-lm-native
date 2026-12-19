@@ -22,7 +22,7 @@ model-sync setters listed below. Tracked in
   declaration. The pinned ML Drift archive includes the Metal buffer-limit fix,
   so the vendored `metal_buffer_limits.patch` fixture was removed. The v0.21.0-1
   source build adds the audited ML Drift weights-description carry and verifies
-  both patched files on Windows and Apple builds.
+  both patched files on Android, Linux, Windows, macOS and iOS.
 - Upstream deleted the FST constraint provider (`enable_fst_constraints`,
   `LITERT_LM_FST_CONSTRAINTS_DISABLED`, `libGemmaModelConstraintProvider.*`).
   The iOS and macOS policies, prebuilts, XCFrameworks and manifest no longer

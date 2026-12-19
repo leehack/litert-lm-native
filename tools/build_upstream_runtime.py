@@ -90,7 +90,7 @@ from windows_ml_drift_patch import (
     ML_DRIFT_REF,
     declare_patched_ml_drift,
     verify_ml_drift_postimages,
-    verify_windows_ml_drift_workspace,
+    verify_ml_drift_workspace,
 )
 import windows_runtime
 from xnnpack_pf32_sme2_patch import (
@@ -384,9 +384,6 @@ def litert_archive_attributes(archive: re.Match[str], name: str) -> list[str]:
     return re.findall(rf'^[ \t]+{name}[ \t]*=[ \t]*(.*)$', archive[1], re.MULTILINE)
 
 
-ML_DRIFT_VERIFIED_PLATFORMS = frozenset({"windows", "macos", "ios"})
-
-
 def verify_carried_dependency_pins(
     source_root: Path, compatibility_tag: str, platform: str | None = None,
 ) -> None:
@@ -405,8 +402,7 @@ def verify_carried_dependency_pins(
         raise RuntimeError("Unexpected LiteRT patch list or strip level; requalify")
     verify_patched_xnnpack_archive(workspace, compatibility_tag)
     verify_shell_aware_tensorflow(workspace)
-    if platform in ML_DRIFT_VERIFIED_PLATFORMS:
-        verify_windows_ml_drift_workspace(workspace)
+    verify_ml_drift_workspace(workspace)
 
 
 def patch_upstream_workspace(
@@ -605,9 +601,8 @@ def build_runtime(
     pins = {
         "litert": (LITERT_ARCHIVE_SHA256, f"LiteRT-{LITERT_REF}"),
         "XNNPACK": (XNNPACK_SHA256, f"XNNPACK-{XNNPACK_COMMIT}"),
+        "ml_drift": (ML_DRIFT_ARCHIVE_SHA256, f"ml-drift-{ML_DRIFT_REF}"),
     }
-    if platform in ML_DRIFT_VERIFIED_PLATFORMS:
-        pins["ml_drift"] = (ML_DRIFT_ARCHIVE_SHA256, f"ml-drift-{ML_DRIFT_REF}")
     workspace_rc = source_root / ".bazelrc"
     rc_text = workspace_rc.read_text(encoding="utf-8") if workspace_rc.is_file() else ""
     with tempfile.TemporaryDirectory(prefix="litert-bazel-") as temp:
@@ -627,10 +622,9 @@ def build_runtime(
         run([*startup, "build", *options, bazel_target], source_root)
     verify_xnnpack_postimages(source_root)
     verify_litert_carry_postimages(source_root, npu=platform == "android")
-    if platform in ML_DRIFT_VERIFIED_PLATFORMS:
-        repository = (source_root / "bazel-out").resolve().parents[2] / "external" / "ml_drift"
-        verify_ml_drift_postimages(repository)
-        print("Verified ML Drift carry postimages", flush=True)
+    repository = (source_root / "bazel-out").resolve().parents[2] / "external" / "ml_drift"
+    verify_ml_drift_postimages(repository)
+    print("Verified ML Drift carry postimages", flush=True)
 
     if "output" in target:
         output = source_root / target["output"]

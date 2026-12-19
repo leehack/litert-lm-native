@@ -69,10 +69,10 @@ def _verify_archive(workspace: str, archive: re.Match[str], *, carried: bool) ->
     )
     for name in patch_attributes:
         if name not in attributes:
-            raise RuntimeError(f"Unexpected ML Drift {name}; requalify the Windows and Apple sources")
+            raise RuntimeError(f"Unexpected ML Drift {name}; requalify")
 
 
-def verify_windows_ml_drift_workspace(workspace: str) -> None:
+def verify_ml_drift_workspace(workspace: str) -> None:
     _verify_archive(workspace, _ml_drift_archive(workspace), carried=True)
 
 
@@ -112,5 +112,5 @@ def weights_description_patch_manifest(compatibility_tag: str) -> list[dict]:
         "source": f"ml-drift@{ML_DRIFT_REF}/{name}",
         "preimageSha256Lf": preimage,
         "postimageSha256Lf": postimage,
-        "scope": "Source-built ML Drift runtimes; verified on Windows, macOS and iOS",
+        "scope": "Source-built ML Drift runtimes",
     } for name, (preimage, postimage) in SOURCES.items()]

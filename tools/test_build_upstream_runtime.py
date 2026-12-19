@@ -337,39 +337,46 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                         )
                     self.assertEqual(workspace.read_text(encoding="utf-8"), drift)
 
-    def test_windows_and_apple_verify_ml_drift_without_editing_workspace(self) -> None:
-        original = (
-            patched_workspace()
-        )
+    def test_build_requires_the_ml_drift_declaration_on_prepared_trees(self) -> None:
         with tempfile.TemporaryDirectory() as temp, patch.multiple(
             build_upstream_runtime,
             source_carries_prepared=MagicMock(return_value=True),
-            materialize_git_lfs_libraries=DEFAULT,
             bazel_command=DEFAULT,
-            prepare_bridge_package=DEFAULT,
-            fetch_audited_archives=DEFAULT,
-            run=DEFAULT,
-        ) as calls, patch.object(
-            build_upstream_runtime,
-            "verify_windows_ml_drift_workspace",
-            wraps=build_upstream_runtime.verify_windows_ml_drift_workspace,
-        ) as verify_ml_drift:
+        ) as calls:
+            calls["bazel_command"].side_effect = RuntimeError("Bazel reached")
             root = Path(temp)
             workspace = root / "WORKSPACE"
-            workspace.write_text(original, encoding="utf-8")
-            calls["bazel_command"].return_value = ["bazel"]
-            calls["materialize_git_lfs_libraries"].return_value = 0
-            calls["prepare_bridge_package"].return_value = []
-            calls["run"].side_effect = RuntimeError("Bazel reached")
-            for platform, arch in (
-                ("windows", "x64"), ("macos", "arm64"), ("ios", "arm64"),
-                ("ios", "arm64-sim"), ("linux", "x64"),
-            ):
+            for platform, arch in build_upstream_runtime.RUNTIME_TARGETS:
                 with self.subTest(platform=platform, arch=arch):
-                    verify_ml_drift.reset_mock()
-                    calls["fetch_audited_archives"].reset_mock()
+                    calls["bazel_command"].reset_mock()
+                    prepared_without_ml_drift = patched_workspace(npu=platform == "android").replace(
+                        ML_DRIFT_PATCH_DECLARATION, "",
+                    )
+                    workspace.write_text(prepared_without_ml_drift, encoding="utf-8")
+                    with self.assertRaisesRegex(RuntimeError, "Unexpected ML Drift archive patch_args"):
+                        build_upstream_runtime.build_runtime(root, platform, arch, TAG, "4")
+                    calls["bazel_command"].assert_not_called()
+                    self.assertEqual(workspace.read_text(encoding="utf-8"), prepared_without_ml_drift)
+
+    def test_build_verifies_ml_drift_archive_without_editing_prepared_workspace(self) -> None:
+        with tempfile.TemporaryDirectory() as temp, patch.multiple(
+            build_upstream_runtime,
+            source_carries_prepared=MagicMock(return_value=True),
+            materialize_git_lfs_libraries=MagicMock(return_value=0),
+            bazel_command=MagicMock(return_value=["bazel"]),
+            prepare_bridge_package=MagicMock(return_value=[]),
+            fetch_audited_archives=DEFAULT,
+            run=DEFAULT,
+        ) as calls:
+            root = Path(temp)
+            calls["run"].side_effect = RuntimeError("Bazel reached")
+            workspace = root / "WORKSPACE"
+            for platform, arch in build_upstream_runtime.RUNTIME_TARGETS:
+                with self.subTest(platform=platform, arch=arch):
+                    original = patched_workspace(npu=platform == "android")
+                    workspace.write_text(original, encoding="utf-8")
                     with self.assertRaisesRegex(RuntimeError, "Bazel reached"):
-                        build_upstream_runtime.build_runtime(root, platform, arch, TAG, None)
+                        build_upstream_runtime.build_runtime(root, platform, arch, TAG, "4")
                     command = calls["run"].call_args.args[0]
                     if platform == "windows":
                         self.assertIn("--config=windows_x86_64", command)
@@ -378,13 +385,10 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                         self.assertIn("--ios_minimum_os=13.0", command)
                         self.assertFalse(any("FST_CONSTRAINTS" in option for option in command))
                     pins = calls["fetch_audited_archives"].call_args.args[-1]
+                    self.assertIn("ml_drift", pins)
+                    self.assertEqual(pins["ml_drift"],
+                                     (ML_DRIFT_ARCHIVE_SHA256, f"ml-drift-{ML_DRIFT_REF}"))
                     self.assertEqual(workspace.read_text(encoding="utf-8"), original)
-                    if platform == "linux":
-                        verify_ml_drift.assert_not_called()
-                        self.assertNotIn("ml_drift", pins)
-                    else:
-                        verify_ml_drift.assert_called_once_with(original)
-                        self.assertEqual(pins["ml_drift"], (ML_DRIFT_ARCHIVE_SHA256, f"ml-drift-{ML_DRIFT_REF}"))
 
     def test_source_root_verifies_resolved_archives_before_compilation(self) -> None:
         workspace = patched_workspace()
@@ -758,6 +762,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             fetch_audited_archives=DEFAULT,
             verify_xnnpack_postimages=DEFAULT,
             verify_litert_carry_postimages=DEFAULT,
+            verify_executor_compile_actions=DEFAULT,
             run=DEFAULT,
         ) as calls:
             output_base = Path(temp) / "output_base"
@@ -765,24 +770,39 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             (exec_root / "bazel-out").mkdir(parents=True)
             root = Path(temp) / "source"
             root.mkdir()
-            (root / "WORKSPACE").write_text(patched_workspace(), encoding="utf-8")
             (root / "bazel-out").symlink_to(exec_root / "bazel-out", target_is_directory=True)
             repository = output_base / "external" / "ml_drift"
+            header = repository / "ml_drift/common/task/weights_layout.h"
+            header.parent.mkdir(parents=True)
+            mismatch = "ML Drift carry postimage mismatch for ml_drift/common/task/weights_layout.h"
+            for (platform, arch), target in build_upstream_runtime.RUNTIME_TARGETS.items():
+                workspace = patched_workspace(npu=platform == "android")
+                (root / "WORKSPACE").write_text(workspace, encoding="utf-8")
+                output = root / target["output"]
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.touch()
+                for label in ("missing header", "changed header"):
+                    with self.subTest(platform=platform, arch=arch, archive=label):
+                        if label == "missing header":
+                            header.unlink(missing_ok=True)
+                        else:
+                            header.write_bytes(b"WeightsLayout layout;\n")
+                        with self.assertRaisesRegex(RuntimeError, mismatch):
+                            build_upstream_runtime.build_runtime(root, platform, arch, TAG, "4")
+                        self.assertIn("build", calls["run"].call_args.args[0])
+
             stock = os.environ.get("ML_DRIFT_CARRY_SOURCE")
             if stock:
                 for name in windows_ml_drift_patch.SOURCES:
-                    target = repository / name
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(Path(stock) / name, target)
+                    shutil.copyfile(Path(stock) / name, repository / name)
                 patch_file = Path(__file__).resolve().parents[1] / windows_ml_drift_patch.PATCH_PATH
                 apply_source_patch(repository, patch_file)
-                expected = "Expected build output missing"
-            else:
-                expected = "ML Drift carry postimage mismatch for ml_drift/common/task/weights_layout.h"
-            for platform, arch in (("windows", "x64"), ("macos", "arm64"), ("ios", "arm64")):
-                with self.subTest(platform=platform), self.assertRaisesRegex(RuntimeError, expected):
-                    build_upstream_runtime.build_runtime(root, platform, arch, TAG, "4")
-                self.assertIn("build", calls["run"].call_args.args[0])
+                for (platform, arch), target in build_upstream_runtime.RUNTIME_TARGETS.items():
+                    with self.subTest(platform=platform, arch=arch, archive="patched tree"):
+                        workspace = patched_workspace(npu=platform == "android")
+                        (root / "WORKSPACE").write_text(workspace, encoding="utf-8")
+                        output = build_upstream_runtime.build_runtime(root, platform, arch, TAG, "4")
+                        self.assertEqual(output, root / target["output"])
 
     def test_litert_carry_postimages_fail_on_drift_or_missing_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

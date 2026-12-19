@@ -407,7 +407,7 @@ initializes `type` and `layout` to their unknown values and
 `output_group_size` to zero.
 
 The WORKSPACE applies the upstream header and test changes with `-p1`.
-Windows, macOS and iOS builds verify the patched files in Bazel's external
-repository. The manifest records both pre/postimage pairs. Retire the carry
-when an upstream LiteRT-LM tag pins ML Drift containing `f28d46ad`.
+Every source build verifies the patched files in Bazel's external repository.
+The manifest records both pre/postimage pairs. Retire the carry when an upstream
+LiteRT-LM tag pins ML Drift containing `f28d46ad`.
 See the [physical-device evidence](v0210_device_evidence.md#apple10-fp16-weights-description-fix).

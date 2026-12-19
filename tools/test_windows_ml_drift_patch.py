@@ -15,7 +15,7 @@ from windows_ml_drift_patch import (
     ARCHIVE_HEADER,
     ML_DRIFT_ARCHIVE_SHA256,
     ML_DRIFT_REF,
-    verify_windows_ml_drift_workspace,
+    verify_ml_drift_workspace,
 )
 
 REPO = Path(__file__).resolve().parents[1]
@@ -27,9 +27,9 @@ class WindowsMlDriftPatchTest(unittest.TestCase):
         return WORKSPACE.replace(ML_DRIFT_SHA_LINE, ML_DRIFT_PATCH_DECLARATION + ML_DRIFT_SHA_LINE)
 
     def test_requires_the_audited_archive_patch(self):
-        verify_windows_ml_drift_workspace(self.declared_workspace())
+        verify_ml_drift_workspace(self.declared_workspace())
         with self.assertRaisesRegex(RuntimeError, "archive patch_args"):
-            verify_windows_ml_drift_workspace(WORKSPACE)
+            verify_ml_drift_workspace(WORKSPACE)
 
     def test_rejects_drift_in_archive_identity(self):
         declared = self.declared_workspace()
@@ -43,7 +43,7 @@ class WindowsMlDriftPatchTest(unittest.TestCase):
             (declared + declared[declared.index(ARCHIVE_HEADER):], "one ML Drift archive"),
         ):
             with self.subTest(diagnostic=diagnostic), self.assertRaisesRegex(RuntimeError, diagnostic):
-                verify_windows_ml_drift_workspace(workspace)
+                verify_ml_drift_workspace(workspace)
 
     def test_rejects_unaudited_patch_attributes(self):
         declared = self.declared_workspace()
@@ -59,7 +59,7 @@ class WindowsMlDriftPatchTest(unittest.TestCase):
             with self.subTest(attribute=attribute), self.assertRaisesRegex(
                 RuntimeError, f"Unexpected ML Drift.*{attribute}",
             ):
-                verify_windows_ml_drift_workspace(workspace)
+                verify_ml_drift_workspace(workspace)
 
     def test_manifest_attributes_both_exported_patch_postimages(self):
         data = PATCH.read_bytes()
