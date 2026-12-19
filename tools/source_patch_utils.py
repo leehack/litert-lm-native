@@ -1,9 +1,15 @@
 """Apply audited patches relative to the upstream source root."""
 
+import hashlib
 import os
 import re
 import subprocess
 from pathlib import Path
+
+
+def source_sha256(data: bytes) -> str:
+    # git apply can emit CRLF under core.autocrlf=true on Windows.
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
 
 
 def apply_source_patch(

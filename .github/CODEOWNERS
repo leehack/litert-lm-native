@@ -12,6 +12,7 @@
 /tools/fixtures/source_patches_v0202.json @leehack
 /tools/litert_source_pins.py @leehack
 /tools/windows_ml_drift_patch.py @leehack
+/native/bridge/ml_drift_weights_description_init_v021.patch @leehack
 /tools/tensorflow_shell_patch.py @leehack
 /tools/stream_usage_patch.py @leehack
 /native/bridge/stream_usage_v021.patch @leehack

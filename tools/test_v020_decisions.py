@@ -54,7 +54,7 @@ class V020DecisionsTest(unittest.TestCase):
     def test_manifest_keeps_audited_carries_with_new_source_identities(self) -> None:
         previous = source_patch_manifest("v0.19.1")
         records = source_patch_manifest("v0.21.0")
-        self.assertEqual(len(records), 56)
+        self.assertEqual(len(records), 58)
         self.assertEqual(previous, [])
         recorded = source_patch_manifest("v0.20.0")
         self.assertEqual(sum(item["id"] == "litert-stage-spatial-tensors" for item in recorded), 4)
@@ -65,7 +65,7 @@ class V020DecisionsTest(unittest.TestCase):
             "android-automatic-gpu", "litert-xnnpack-fresh-cache", "npu-placement-observation",
             "stream-usage", "npu-resolved-settings", "litert-opencl-device-record",
             "litert-windows-anonymous-mmap",
-            "litert-windows-mmap-handle",
+            "litert-windows-mmap-handle", "ml-drift-weights-description-init",
         })
         self.assertEqual(len({(r["id"], r["source"]) for r in records}), len(records))
         by_id = {r["id"]: r for r in records}

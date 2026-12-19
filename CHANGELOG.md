@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Carry the upstream ML Drift initialization fix for fp16 GPU engine creation on Apple10 iPhones (#175).
+
 - Advance the source-built LiteRT-LM baseline to v0.21.0 with C API 1.2.0 (#171).
 - Remove the FST constraint provider from the iOS and macOS runtimes, prebuilts, XCFrameworks and manifest now that upstream deleted it.
 - Move the LiteRT, TensorFlow, ML Drift and XNNPACK pins with v0.21.0 and rework the WORKSPACE patcher for the upstream-declared XNNPACK.

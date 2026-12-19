@@ -37,7 +37,7 @@ class PackageReleaseTest(unittest.TestCase):
                   patch.object(package_release, "SHA256SUMS_PATH", Path(temp) / "SHA256SUMS")):
                 manifest = package_release.build_manifest(
                     upstream_tag="v0.21.0", upstream_commit=UPSTREAM_COMMIT,
-                    compatibility_tag="v0.21.0", release_tag="v0.21.0",
+                    compatibility_tag="v0.21.0", release_tag="v0.21.0-1",
                     native_commit=NATIVE_COMMIT, official_upstream_assets=True)
             from stream_finish_reason_patch import (
                 PATCH_PATH as FINISH_REASON_PATCH_PATH,
@@ -48,7 +48,7 @@ class PackageReleaseTest(unittest.TestCase):
                 SOURCES as USAGE_SOURCES,
             )
             records = manifest["upstream"]["sourcePatches"]
-            self.assertEqual(len(records), 56)
+            self.assertEqual(len(records), 58)
             self.assertEqual([record["id"] for record in records],
                              ["asr-untimed-overlap"] + ["npu-placement-observation"] * 14
                              + ["npu-resolved-settings"] * 3
@@ -59,7 +59,8 @@ class PackageReleaseTest(unittest.TestCase):
                              + ["huggingface-token-bytes"] * 6
                              + ["litert-opencl-device-record"]
                              + ["litert-windows-anonymous-mmap", "litert-windows-mmap-handle"]
-                             + ["litert-xnnpack-fresh-cache"] * 2)
+                             + ["litert-xnnpack-fresh-cache"] * 2
+                             + ["ml-drift-weights-description-init"] * 2)
             finish_records = [r for r in records if r["id"] == "stream-finish-reason"]
             finish_reason_sha256 = hashlib.sha256(
                 (Path(__file__).resolve().parents[1] / FINISH_REASON_PATCH_PATH).read_bytes()
@@ -86,7 +87,7 @@ class PackageReleaseTest(unittest.TestCase):
                 validate_schema_2_identity(
                     manifest, upstream_tag="v0.21.0", upstream_commit=UPSTREAM_COMMIT,
                     compatibility_tag="v0.21.0", native_commit=NATIVE_COMMIT,
-                    release_tag="v0.21.0")
+                    release_tag="v0.21.0-1")
             validate()
             tampered = deepcopy(records)
             records[-1]["postimageSha256Lf"] = "0" * 64

@@ -12,9 +12,10 @@ from litert_windows_mmap_handle_patch import windows_mmap_handle_patch_manifest
 from litert_xnnpack_fresh_cache_patch import fresh_cache_patch_manifest
 from npu_placement_patch import manifest as npu_placement_manifest
 from npu_resolved_settings_patch import manifest as npu_resolved_settings_manifest
-from source_patch_utils import active_source_carries
+from source_patch_utils import active_source_carries, source_sha256 as source_sha256
 from stream_finish_reason_patch import finish_reason_patch_manifest
 from stream_usage_patch import usage_patch_manifest
+from windows_ml_drift_patch import weights_description_patch_manifest
 from xnnpack_pf32_sme2_patch import xnnpack_pf32_patch_manifest
 from xnnpack_pqs8_qc4w_sme2_patch import xnnpack_qc4w_patch_manifest
 
@@ -22,11 +23,6 @@ PATCH_PATH = "native/bridge/asr_untimed_overlap_v019.patch"
 MERGER_SOURCE = "omni/speech2text/timestamp_text_merger.cc"
 PREIMAGE_SHA256 = "f6091439b29114fdb6cb010480e9b9b3961cd7c868925dc08f458f822ddecd65"
 POSTIMAGE_SHA256 = "4a7949344fb79d7c7e7c6fc4261b74031b1244f6bb83f741229483775efdd835"
-
-
-def source_sha256(data: bytes) -> str:
-    # git apply can emit CRLF under core.autocrlf=true on Windows.
-    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
 
 
 def source_patch_manifest(compatibility_tag: str) -> list[dict]:
@@ -63,4 +59,5 @@ def source_patch_manifest(compatibility_tag: str) -> list[dict]:
         *opencl_device_record_patch_manifest(compatibility_tag),
         *windows_anonymous_mmap_patch_manifest(compatibility_tag),
         *windows_mmap_handle_patch_manifest(compatibility_tag),
-        *fresh_cache_patch_manifest(compatibility_tag)]
+        *fresh_cache_patch_manifest(compatibility_tag),
+        *weights_description_patch_manifest(compatibility_tag)]

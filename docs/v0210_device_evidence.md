@@ -376,8 +376,32 @@ iPhone 16 Pro, 17 Pro and SE (3rd generation). [Earlier llamadart device evidenc
 
 Upstream v0.21.0 lists GPU memory and initialization changes. The older iOS
 delegate failure in #4055 used a different dynamic INT4 export and was
-reported fixed in v0.19.0. The change that caused this regression is unknown.
+reported fixed in v0.19.0.
 [v0.21.0 release notes](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.21.0), [upstream #4055](https://github.com/google-ai-edge/LiteRT-LM/issues/4055).
+
+### Apple10 fp16 weights-description fix
+
+Device Run ran `chat-litert-gpu` with the same Qwen3-0.6B model and fp16.
+The published v0.21.0 binary fails during GPU engine creation on iPhone 17 Pro
+and iPhone 18 Pro. The local source build carries
+[ML Drift `f28d46ad`](https://github.com/google-ai-edge/ml-drift/commit/f28d46ad9b68abaac3bfed4698d2ffed26d8a129).
+
+| Runtime | Device | Cases | Decode tok/s | Prefill tok/s | Device Run session |
+| --- | --- | --- | --- | --- | --- |
+| Published v0.21.0 | iPhone 17 Pro, iOS 26.5 | 1 pass, 15 errors, 1 not run | — | — | `db18de07-b332-4bb1-8b63-5cbe25c599b8` |
+| Published v0.21.0 | iPhone 18 Pro, iOS 27.2 | 1 pass, 15 errors, 1 not run | — | — | `68bfafbb-ded6-4ed9-9067-a24e3169517c` |
+| Local build with fix | iPhone 18 Pro, iOS 27.2 | 17/17 pass | 50.07–50.10 | 259.6–260.8 | `99dc6910-f1a7-40da-a571-5217766774e3` |
+| Local build with fix | iPhone 17 Pro, iOS 26.5 | 17/17 pass | 32.87–32.89 | 180.7–182.2 | `f411d0ad-6d43-41b9-ad2a-b28643af2ede` |
+| Local build with fix | iPhone 16 Pro, iOS 18.3 | 17/17 pass | 24.33–24.39 | 80.9–81.0 | `b83cc110-c0a1-4bc2-b780-6ce80d5a4756` |
+| v0.20.2 baseline | iPhone 18 Pro, iOS 27.2 | 17/17 pass | 46.31 median | 201.20 median | `e771b369-dd5f-4b60-b86b-b0994d82eb41` |
+
+The iOS case totals measure functional assertions. The test harness does not
+verify iOS GPU placement.
+
+The macOS arm64 GPU chat smoke with the local fix returned `{"answer": "4"}`.
+A local Xcode 27.3 build also passed without the patch. The v0.21.0-1
+qualification therefore requires rerunning these device checks with the
+CI-built candidate. [Qualification issue #175](https://github.com/leehack/litert-lm-native/issues/175).
 
 ## Teardown
 
