@@ -140,7 +140,9 @@ python3 tools/validate_artifacts.py
   writes a fail-closed schema 2 `manifest.json` plus `SHA256SUMS`, and uploads a prepared
   candidate by default. Publication requires the explicit `publish` input,
   exact-input revalidation, required real-model evidence, draft validation, and
-  draft promotion. Existing releases are never edited or overwritten; an exact
+  draft promotion. Stable and stable-rebuild publication must promote a prepared
+  candidate with a digest-bound physical iOS GPU `chat-litert-gpu` receipt.
+  Existing releases are never edited or overwritten; an exact
   retry after a lost promotion response verifies the immutable published
   transaction and exits without mutation. Draft recovery is restricted to a
   rerun of the original workflow run, so a new dispatch cannot replace another
@@ -195,11 +197,12 @@ When moving to a new LiteRT-LM tag:
 1. Let `Detect Upstream Release` prepare exact inputs, or resolve the exact
    upstream tag/commit and native commit manually.
 2. Run `Native Build & Release` with `publication_approval=prepare-only` and
-   inspect the candidate manifest, `release-result.json`, and evidence.
+   inspect the candidate manifest and `release-result.json`. Run
+   `chat-litert-gpu` on a physical iPhone against this exact CI-built candidate.
 3. After separate publication approval, rerun the exact inputs with
-   `publication_approval=publish` and `candidate_source` identifying the prepared
-   run, attempt, artifact ID and SHA-256. An empty `candidate_source` retains the
-   full rebuild fallback. See [exact candidate promotion](docs/release_protocol.md#exact-candidate-promotion).
+   `publication_approval=publish`, `candidate_source` identifying the prepared
+   run, attempt, artifact ID and SHA-256, and the digest-bound
+   `ios_gpu_device_evidence` receipt. See [exact candidate promotion](docs/release_protocol.md#exact-candidate-promotion).
 4. Verify the runtime archives, Apple SPM XCFramework zips, `manifest.json`,
    `release-result.json`, and `SHA256SUMS`. Stable tags require the official
    upstream archives unless listed in the [source-only release policy](docs/release_protocol.md).
@@ -286,11 +289,10 @@ gh workflow run native_release.yml \
   -f target_arch=all
 ```
 
-After reviewing the candidate and obtaining separate publication approval,
-rerun those exact inputs with `publication_approval=publish` and the exact
-`candidate_source` JSON described in the release protocol. Alternatively, a
-single explicitly authorized `publish` dispatch builds, qualifies and publishes
-automatically in one merged-source transaction.
+After the exact candidate passes physical iOS GPU qualification and receives
+publication approval, rerun those inputs with `publication_approval=publish`,
+`candidate_source`, and `ios_gpu_device_evidence`. One-shot build and publication
+are available only for development tags.
 
 Publication runs automatically after all qualification gates succeed for an explicit
 `publication_approval=publish` dispatch on canonical `main`, with `native_commit`

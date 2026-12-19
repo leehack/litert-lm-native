@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import stat
 import subprocess
@@ -28,6 +29,12 @@ from release_result import build_result
 import test_release_result
 from test_release_result import NATIVE, UPSTREAM
 from validate_publication_intent import validate_candidate
+
+
+from test_device_evidence import receipt
+
+IOS_ARCHIVE = "litert-lm-native-runtime-ios-arm64-v0.16.0-3.tar.gz"
+IOS_PAYLOAD = "exact iOS archive"
 
 
 class CandidatePromotionTest(unittest.TestCase):
@@ -79,6 +86,18 @@ class CandidatePromotionTest(unittest.TestCase):
         )
         self.workflow = dict(id=123)
         self.manifest = test_release_result.ReleaseResultTest().manifest()
+        self.manifest["platforms"].append(
+            dict(platform="ios", arch="arm64", releaseAsset=IOS_ARCHIVE)
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "payload"
+            path.write_text(json.dumps(self.manifest))
+            manifest_digest = sha256(path)
+            path.write_text(IOS_PAYLOAD)
+            archive_digest = sha256(path)
+        self.env["IOS_GPU_DEVICE_EVIDENCE"] = json.dumps(
+            receipt(manifest_digest, archive_digest)
+        )
         self.result = self.receipt()
 
     def receipt(self, **changes):
@@ -192,6 +211,7 @@ class CandidatePromotionTest(unittest.TestCase):
             ("SHA256SUMS", "original checksums"),
             ("release-result.json", json.dumps(self.result)),
             ("release/runtime.tar.gz", "exact bytes"),
+            (f"release/{IOS_ARCHIVE}", IOS_PAYLOAD),
         ]
 
     def test_digest_checked_before_extraction_and_safe_zip(self):
@@ -267,6 +287,77 @@ class CandidatePromotionTest(unittest.TestCase):
                 (candidate / "release/runtime.tar.gz").write_text("changed")
                 with self.assertRaisesRegex(ValueError, "changed"):
                     validate_candidate(self.result, self.manifest, self.env)
+            finally:
+                os.chdir(cwd)
+
+    def test_cli_and_load_promotion_reject_bad_device_receipts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = self.archive(root, self.files())
+            source = {**self.source, "digest": sha256(archive)}
+            artifact = {**self.artifact, "size_in_bytes": archive.stat().st_size}
+            candidate = root / "candidate"
+            safe_extract(archive, candidate, source["digest"])
+            promotion = dict(
+                source=source, result=self.result, payloadDigests=inventory(candidate)
+            )
+            (candidate / "promotion.json").write_text(json.dumps(promotion))
+            good = json.loads(self.env["IOS_GPU_DEVICE_EVIDENCE"])
+            cases = (
+                ("", "IOS_GPU_DEVICE_EVIDENCE"),
+                ("malformed", "JSON"),
+                (
+                    json.dumps(dict(good, manifestSha256="sha256:" + "e" * 64)),
+                    "manifestSha256",
+                ),
+                (
+                    json.dumps(dict(good, iosArm64ArchiveSha256="sha256:" + "e" * 64)),
+                    "iosArm64ArchiveSha256",
+                ),
+            )
+            for bad, error in cases:
+                with self.subTest(call="load", error=error):
+                    env = dict(
+                        self.env,
+                        CANDIDATE_SOURCE=json.dumps(source),
+                        IOS_GPU_DEVICE_EVIDENCE=bad,
+                    )
+                    with self.assertRaisesRegex(ValueError, error):
+                        load_promotion(candidate, env)
+
+            def fake_run(args, **kwargs):
+                if args[:2] == ["gh", "api"]:
+                    kwargs["stdout"].write(archive.read_bytes())
+                return subprocess.CompletedProcess(args, 0)
+
+            shutil.rmtree(candidate)
+            cwd = Path.cwd()
+            os.chdir(root)
+            try:
+                for bad, error in cases:
+                    with (
+                        self.subTest(call="main", error=error),
+                        patch.dict(
+                            os.environ,
+                            dict(
+                                self.env,
+                                CANDIDATE_SOURCE=json.dumps(source),
+                                IOS_GPU_DEVICE_EVIDENCE=bad,
+                            ),
+                            clear=True,
+                        ),
+                        patch(
+                            "candidate_promotion.verify_remote", return_value=artifact
+                        ),
+                        patch(
+                            "candidate_promotion.subprocess.run", side_effect=fake_run
+                        ),
+                    ):
+                        with self.assertRaisesRegex(ValueError, error):
+                            main()
+                        self.assertFalse((candidate / "promotion.json").exists())
+                        if candidate.exists():
+                            shutil.rmtree(candidate)
             finally:
                 os.chdir(cwd)
 

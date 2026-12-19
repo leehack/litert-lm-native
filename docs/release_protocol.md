@@ -50,6 +50,9 @@ its synthetic model fields are not real-model qualification evidence.
 - `native_commit`: exact 40-character commit containing the build and bridge
 - `correlation_id`: caller-provided audit identifier shared with orchestration
 - `publication_approval`: `prepare-only` or `publish`
+- `candidate_source`: exact preparation run, attempt, artifact ID and digest
+- `ios_gpu_device_evidence`: physical iOS GPU receipt bound to the prepared
+  manifest and iOS arm64 runtime archive
 
 The workflow checks that a stable tag resolves to the requested commit and that
 the dispatched repository ref resolves exactly to `native_commit`, which must
@@ -92,8 +95,13 @@ for an exact tag and old-to-new commit entry in `QUALIFIED_UPSTREAM_TAG_MOVES`.
 The live tag must still resolve to the candidate commit. The workflow enforces
 the tag's official-asset policy and the existing rebuild sequence.
 
-`prepare-only` builds and uploads a 14-day release candidate but cannot write a
-GitHub release. `publish` is an explicit manual boundary. The publish job
+`prepare-only` builds and uploads a 14-day release candidate without writing a
+GitHub release. Leave `candidate_source` and `ios_gpu_device_evidence` empty for
+preparation. For stable tags (`vMAJOR.MINOR.PATCH`) and stable rebuilds
+(`vMAJOR.MINOR.PATCH-N`), prepare the candidate, qualify it on a physical iPhone,
+then publish it with both inputs. One-shot publication is disabled for these
+tags and remains available for development prereleases (`g<12hex>` and
+`g<12hex>-N`). `publish` is an explicit manual boundary. The publish job
 runs automatically after successful full qualification when a maintainer explicitly
 dispatches `publication_approval=publish` on canonical repository `main`, with
 `native_commit` equal to the dispatch SHA. This is the publication intent boundary;
@@ -151,9 +159,10 @@ publish dispatch. Publication never updates `llamadart` pins.
 
 ## Exact candidate promotion
 
-A maintainer may reuse one successful `prepare-only` candidate by dispatching
-`native_release.yml` on canonical `main` with the same exact release inputs and
-`publication_approval=publish`. Supply one `candidate_source` JSON object:
+Promote a successful `prepare-only` candidate by dispatching `native_release.yml`
+on canonical `main` with the same release inputs and `publication_approval=publish`.
+Promotion is required for stable releases and stable rebuilds. Supply this
+`candidate_source` JSON object:
 
 ```json
 {"runId": 123, "runAttempt": 1, "artifactId": 456, "digest": "sha256:<64 lowercase hex characters>"}
@@ -167,8 +176,8 @@ run attempt must equal the named attempt and its preparation receipt must bind
 that attempt, native/upstream commits, compatibility/channel/release identity,
 correlation ID, and `prepare-only` approval. The artifact must belong to that
 source run, have the exact candidate name, match the explicit SHA-256, and remain
-unexpired. Candidates produced before this tooling was merged, or after `main`
-has advanced away from the prepared native commit, require the rebuild fallback.
+unexpired. Prepare a new candidate at the current `main` commit when an earlier
+candidate is ineligible.
 
 The read-only reuse job authenticates the complete GitHub artifact ZIP before
 extraction, rejects traversal, duplicates, symlinks, special files, unexpected
@@ -176,15 +185,48 @@ entries and oversized archives, validates the full manifest and the three pinned
 CPU model smokes, and records every original payload digest. Only a verified
 candidate is passed to the existing isolated publisher. The publisher checks
 source metadata again and verifies the entire payload inventory before any
-mutation; the rebuild jobs must all be skipped in this mode. The full rebuild
-route remains available with an empty `candidate_source`. A failed promotion
-never silently falls back to rebuilding or relabeling its candidate.
+mutation. The rebuild jobs are skipped during promotion. A failed promotion
+stops publication.
+
+For stable promotion, run the full `chat-litert-gpu` profile on a physical
+DDP iPhone such as `iphone18pro-27-2`. Use the exact CI-built candidate and a
+consumer build that admits its C API. All cases must pass, with at least 17
+cases and zero failures, errors or cases left unrun. Local Xcode builds can
+behave differently. The [v0.21.0 device evidence](v0210_device_evidence.md)
+records the Apple10 fp16 regression that reproduced against the CI binary.
+
+Supply `ios_gpu_device_evidence` as a JSON object with exactly these fields:
+
+```json
+{
+  "device": "iphone18pro-27-2",
+  "profile": "chat-litert-gpu",
+  "passedCases": 17,
+  "totalCases": 17,
+  "sessionId": "session-1fb2e549-75e1-4ce7-8c31-0cb07f64ccce",
+  "consumerCommit": "5e643e9bb3983ad064d6d901526f42e25ddc213f",
+  "manifestSha256": "sha256:b51d83765273f23c0beb53649f0f94bebba1f7fab2086cb3a02c70816158f4c7",
+  "iosArm64ArchiveSha256": "sha256:d5362e906cc3035ec40422826815141133ae75c0eff8eb7bd1d8e0704818e9d5"
+}
+```
+
+Use the DDP `session-<lowercase UUID>` identifier alone. Keep credentials,
+storage URLs and project IDs out of the receipt. Use the full lowercase consumer
+commit and the lowercase SHA-256 digests of the candidate's `manifest.json` and
+`release/litert-lm-native-runtime-ios-arm64-<tag>.tar.gz`. The manifest binds
+the XCFrameworks and framework binaries. The runtime archive digest binds the
+separately packaged iOS arm64 tarball. The workflow compares both digests
+against the prepared files and GitHub's uploaded asset digests. Development
+promotion accepts the same optional receipt and verifies it when supplied.
+Leave both inputs empty for a one-shot development publish.
 
 Release archives, manifest, checksums and model evidence remain byte-identical.
 The published `release-result.json` retains its existing schema-1 fields and adds
 `candidate.preparation` for this path: the source run/attempt/artifact/digest,
 unchanged original preparation result, and original payload digests. Its top-level
-workflow identifies the new publication run. Final uploaded GitHub payload digests
+workflow identifies the new publication run. When supplied, the physical iOS
+GPU receipt is recorded in `validation.iosGpuDeviceEvidence`. Final uploaded
+GitHub payload digests
 must match the original candidate; only the publication receipt changes. Failed-job
 retries preserve this evidence, and exact published retries remain read-only.
 Another dispatch cannot take over a published release or a draft belonging to a
@@ -200,10 +242,10 @@ remain required; it does not automatically update consumer pins.
 After actual publication readback, a handoff summary and
 `consumer-sync-preview.json` reference the exact published manifest and asset
 digests, recorded CPU model/backend rows, original preparation and publication
-runs, and a read-only consumer sync command. Missing independent review and
-affected device evidence remain explicit; CPU PASS never implies GPU or device
-qualification, and unavailable iOS 16.4 execution is still an external gap. This
-is the foundation for #63's wider device evidence handoff, not a device queue.
+runs, and a read-only consumer sync command. An attached receipt appears in
+`iosGpuDeviceEvidence` and covers only its recorded iPhone and GPU profile.
+Independent review, other affected devices and iOS 16.4 execution have separate
+evidence requirements.
 
 The summary records a snapshot of completed runner-job time for the exact
 publication attempt. It labels the still-running publication job and never calls

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Require candidate promotion and a digest-bound physical iOS GPU (`chat-litert-gpu`) device-evidence receipt before publishing stable or stable-rebuild releases (#175).
 - Carry the upstream ML Drift initialization fix for fp16 GPU engine creation on Apple10 iPhones (#175).
 
 - Advance the source-built LiteRT-LM baseline to v0.21.0 with C API 1.2.0 (#171).

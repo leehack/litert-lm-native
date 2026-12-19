@@ -75,19 +75,21 @@ def _smoke(platform: str, arch: str) -> dict:
     }
 
 
-def generate_manifest(*, official_upstream_assets: bool = True) -> dict:
+def generate_manifest(
+    *, official_upstream_assets: bool = True, compatibility_tag: str | None = None
+) -> dict:
+    compatibility_tag = compatibility_tag or UPSTREAM_TAG
+    upstream_tag = UPSTREAM_TAG or None
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         for relative in required_runtime_artifacts(
-            UPSTREAM_TAG, include_official_assets=official_upstream_assets
+            compatibility_tag, include_official_assets=official_upstream_assets
         ):
             path = root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(f"fixture:{relative.as_posix()}".encode())
-        for asset in required_spm_assets(UPSTREAM_TAG):
-            path = root / "dist" / "spm" / RELEASE_TAG / asset.format(
-                tag=RELEASE_TAG
-            )
+        for asset in required_spm_assets(compatibility_tag):
+            path = root / "dist" / "spm" / RELEASE_TAG / asset.format(tag=RELEASE_TAG)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(f"fixture:{path.name}".encode())
 
@@ -112,15 +114,15 @@ def generate_manifest(*, official_upstream_assets: bool = True) -> dict:
             package_release.DIST_DIR = root / "dist"
             package_release.SHA256SUMS_PATH = root / "SHA256SUMS"
             manifest = package_release.build_manifest(
-                upstream_tag=UPSTREAM_TAG,
+                upstream_tag=upstream_tag,
                 upstream_commit=UPSTREAM_COMMIT,
-                compatibility_tag=UPSTREAM_TAG,
+                compatibility_tag=compatibility_tag,
                 release_tag=RELEASE_TAG,
                 native_commit=NATIVE_COMMIT,
                 evidence_dir=evidence_dir,
                 official_upstream_assets=official_upstream_assets,
             )
-            for override in prebuilt_override_manifest(UPSTREAM_TAG):
+            for override in prebuilt_override_manifest(compatibility_tag):
                 target = Path(override["targetPath"])
                 platform, arch = target.parts[1:3]
                 manifest["artifacts"].append(
@@ -131,7 +133,7 @@ def generate_manifest(*, official_upstream_assets: bool = True) -> dict:
                         "path": override["targetPath"],
                         "fileName": target.name,
                         "sha256": override["sha256"],
-                        "upstreamTag": UPSTREAM_TAG,
+                        "upstreamTag": upstream_tag,
                         "upstreamCommit": UPSTREAM_COMMIT,
                         "releaseTag": RELEASE_TAG,
                         "accelerators": ["webgpu"],

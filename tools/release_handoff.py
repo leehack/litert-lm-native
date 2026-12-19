@@ -9,6 +9,7 @@ from pathlib import Path
 from datetime import datetime
 
 from candidate_promotion import sha256
+from device_evidence import parse_ios_gpu_evidence
 
 
 def handoff(
@@ -30,6 +31,9 @@ def handoff(
     ):
         raise ValueError("handoff manifest identity mismatch")
     preparation = result.get("candidate", {}).get("preparation")
+    evidence = result.get("validation", {}).get("iosGpuDeviceEvidence")
+    if evidence is not None:
+        evidence = parse_ios_gpu_evidence(evidence)
     completed = [
         job for job in jobs if job.get("started_at") and job.get("completed_at")
     ]
@@ -74,8 +78,26 @@ def handoff(
         )
     lines += [
         "",
-        "CPU model evidence does not qualify GPU execution. Independent review and affected",
-        "device results must be supplied separately; missing evidence remains unqualified.",
+        "CPU model evidence does not qualify GPU execution.",
+        "",
+    ]
+    if evidence is not None:
+        lines += [
+            "### Physical iOS GPU device evidence",
+            "",
+            "| Field | Verified evidence |",
+            "| --- | --- |",
+            f"| Device | `{evidence['device']}` |",
+            f"| Profile | `{evidence['profile']}` |",
+            f"| Cases passed | {evidence['passedCases']}/{evidence['totalCases']} |",
+            f"| Session ID | `{evidence['sessionId']}` |",
+            f"| Consumer commit | `{evidence['consumerCommit']}` |",
+            f"| Manifest SHA-256 | `{evidence['manifestSha256']}` |",
+            f"| iOS arm64 archive SHA-256 | `{evidence['iosArm64ArchiveSha256']}` |",
+            "",
+        ]
+    lines += [
+        "Independent review and any additional affected-device coverage require separate evidence.",
         "",
         "### Timing snapshot",
         "",
@@ -105,6 +127,9 @@ def handoff(
         "qualificationLimits": {
             "independentReview": "not-attached",
             "affectedDeviceEvidence": "not-attached",
+            "iosGpuDeviceEvidence": "attached"
+            if evidence is not None
+            else "not-attached",
             "cpuDoesNotQualifyGpu": True,
             "ios16_4Execution": "not-attached",
         },
@@ -117,6 +142,8 @@ def handoff(
             "final": False,
         },
     }
+    if evidence is not None:
+        preview["iosGpuDeviceEvidence"] = evidence
     return "\n".join(lines) + "\n", preview
 
 

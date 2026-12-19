@@ -36,6 +36,8 @@ jobs:
             tools/download_utils.py \
             tools/test_download_utils.py \
             tools/test_release_readback.py \
+            tools/device_evidence.py \
+            tools/test_device_evidence.py \
             tools/runtime_dependency_utils.py \
             tools/ios_runtime_policy.py \
             tools/test_ios_runtime_policy.py \

@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 
+from device_evidence import parse_ios_gpu_evidence
 from publication_state import (
     PublicationStateError,
     plan_publication,
@@ -283,6 +284,11 @@ def validate_resume_assets(release: dict, candidate: Path, env: dict[str, str]) 
         native_commit=env["NATIVE_COMMIT"],
         candidate_artifact=f"release-candidate-{env['RELEASE_TAG']}-{env['CORRELATION_ID']}",
         release_metadata=release,
+        device_evidence=(
+            parse_ios_gpu_evidence(env["IOS_GPU_DEVICE_EVIDENCE"])
+            if env.get("IOS_GPU_DEVICE_EVIDENCE")
+            else None
+        ),
         preparation=(
             json.loads((candidate / "promotion.json").read_text())
             if env.get("CANDIDATE_SOURCE")
