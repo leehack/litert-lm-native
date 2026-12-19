@@ -9,29 +9,22 @@ from unittest.mock import patch
 
 import build_upstream_runtime as build
 from asr_overlap_patch import source_patch_manifest
+from upstream_workspace_fixture import UPSTREAM_WORKSPACE as WORKSPACE
 from xnnpack_pf32_sme2_patch import (
     ARCHIVE,
     PATCH_PATH,
     SOURCES,
     TENSORFLOW_REF,
+    UPSTREAM_ARCHIVE,
     XNNPACK_COMMIT,
     XNNPACK_SHA256,
     declare_patched_xnnpack,
+    verify_patched_xnnpack_archive,
     xnnpack_pf32_patch_manifest,
 )
 
 REPO = Path(__file__).resolve().parents[1]
 PATCH = (REPO / PATCH_PATH).read_text(encoding="utf-8")
-TF_ARCHIVE = 'http_archive(\n    name = "org_tensorflow",\n'
-
-
-
-WORKSPACE = (
-    'load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")\n'
-    f'TENSORFLOW_REF = "{TENSORFLOW_REF}"\n'
-    '# TensorFlow\n' + TF_ARCHIVE + ')\ntf_workspace2()\n'
-)
-
 
 class XnnpackPf32Sme2PatchTest(unittest.TestCase):
     def test_patch_restores_only_the_previous_pf32_sme2_kernels(self) -> None:
@@ -65,34 +58,47 @@ class XnnpackPf32Sme2PatchTest(unittest.TestCase):
             self.assertNotIn(current, added)
         self.assertNotIn("Copyright", added + removed)
 
-    def test_workspace_declares_the_tensorflow_pinned_xnnpack_before_tensorflow(self) -> None:
-        workspace = WORKSPACE
-        patched = declare_patched_xnnpack(workspace)
+    def test_workspace_appends_the_owner_patches_to_the_upstream_xnnpack_declaration(self) -> None:
+        self.assertEqual(WORKSPACE.count(UPSTREAM_ARCHIVE), 1)
+        patched = declare_patched_xnnpack(WORKSPACE)
         self.assertEqual(declare_patched_xnnpack(patched), patched)
-        self.assertEqual(patched.replace(ARCHIVE, "", 1), workspace)
+        self.assertEqual(patched.replace(ARCHIVE, UPSTREAM_ARCHIVE, 1), WORKSPACE)
         self.assertEqual(patched.count('name = "XNNPACK"'), 1)
-        self.assertLess(patched.index(ARCHIVE), patched.index(TF_ARCHIVE))
-        self.assertLess(patched.index('load("@bazel_tools//tools/build_defs/repo:http.bzl"'),
-                        patched.index(ARCHIVE))
-        self.assertLess(patched.index(ARCHIVE), patched.index("tf_workspace2()"))
+        self.assertIn(
+            '    patches = [\n'
+            '        "@//third_party/xnnpack:windows_arm64.patch",\n'
+            '        "@//bridge:xnnpack_pf32_sme2.patch",\n'
+            '        "@//bridge:xnnpack_pqs8_qc4w_sme2.patch",\n'
+            '    ],\n', patched)
+        self.assertEqual(patched.count('patch_args = ["-p1"],'), 1)
         for expected in (f'sha256 = "{XNNPACK_SHA256}"',
                          f'strip_prefix = "XNNPACK-{XNNPACK_COMMIT}"',
-                         f'"https://github.com/google/XNNPACK/archive/{XNNPACK_COMMIT}.zip"',
-                         '"@//bridge:xnnpack_pf32_sme2.patch",'):
+                         f'"https://github.com/google/XNNPACK/archive/{XNNPACK_COMMIT}.zip"'):
             self.assertIn(expected, ARCHIVE)
-        self.assertIn('"xnnpack_pf32_sme2.patch"',
-                      (REPO / "native/bridge/BUILD.bazel").read_text(encoding="utf-8"))
+        build_file = (REPO / "native/bridge/BUILD.bazel").read_text(encoding="utf-8")
+        for patch_name in ("xnnpack_pf32_sme2.patch", "xnnpack_pqs8_qc4w_sme2.patch"):
+            self.assertIn(f'"{patch_name}"', build_file)
+        verify_patched_xnnpack_archive(patched, "v0.21.0")
 
     def test_workspace_declaration_fails_closed(self) -> None:
-        workspace = WORKSPACE
-        moved = workspace.replace(TENSORFLOW_REF, "0" * 40)
-        existing = workspace.replace(TF_ARCHIVE, 'http_archive(\n    name = "XNNPACK",\n)\n' + TF_ARCHIVE)
-        missing = workspace.replace("# TensorFlow\n", "")
-        for text, message in ((moved, "TensorFlow pin changed"),
-                              (existing, "Unexpected XNNPACK archive"),
-                              (missing, "Expected one TensorFlow archive")):
-            with self.subTest(message=message), self.assertRaisesRegex(RuntimeError, message):
+        patched = declare_patched_xnnpack(WORKSPACE)
+        cases = (
+            (WORKSPACE.replace(TENSORFLOW_REF, "0" * 40), "TensorFlow pin changed"),
+            (WORKSPACE.replace(UPSTREAM_ARCHIVE, ""), "Unexpected XNNPACK archive"),
+            (WORKSPACE.replace(XNNPACK_SHA256, "0" * 64), "Unexpected XNNPACK archive"),
+            (WORKSPACE.replace("windows_arm64.patch", "other.patch"), "Unexpected XNNPACK archive"),
+            (WORKSPACE + UPSTREAM_ARCHIVE, "Unexpected XNNPACK archive"),
+            (patched.replace('        "@//bridge:xnnpack_pqs8_qc4w_sme2.patch",\n', ""),
+             "Unexpected XNNPACK archive"),
+        )
+        for text, message in cases:
+            with self.subTest(message=message, text=text[-80:]), self.assertRaisesRegex(RuntimeError, message):
                 declare_patched_xnnpack(text)
+        for text in (WORKSPACE, patched + UPSTREAM_ARCHIVE,
+                     patched.replace(XNNPACK_SHA256, "0" * 64)):
+            with self.subTest(verify=text[-60:]), self.assertRaisesRegex(
+                    RuntimeError, "Unexpected XNNPACK archive"):
+                verify_patched_xnnpack_archive(text, "v0.21.0")
 
     def test_postimage_check_reads_every_source_in_the_bazel_external_repository(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -115,9 +121,9 @@ class XnnpackPf32Sme2PatchTest(unittest.TestCase):
                     build.verify_xnnpack_postimages(source_root)
 
     def test_manifest_records_each_xnnpack_source_before_the_qc4w_opt_out(self) -> None:
-        records = [r for r in source_patch_manifest("v0.20.2")
+        records = [r for r in source_patch_manifest("v0.21.0")
                    if r["id"] == "xnnpack-pf32-sme2"]
-        self.assertEqual(records[-len(SOURCES):], xnnpack_pf32_patch_manifest("v0.20.2"))
+        self.assertEqual(records[-len(SOURCES):], xnnpack_pf32_patch_manifest("v0.21.0"))
         patch_sha256 = hashlib.sha256((REPO / PATCH_PATH).read_bytes()).hexdigest()
         for record, (source, hashes) in zip(records[-len(SOURCES):], SOURCES.items()):
             self.assertEqual(record["id"], "xnnpack-pf32-sme2")

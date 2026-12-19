@@ -9,7 +9,7 @@ import source_carry_state
 from asr_overlap_patch import source_patch_manifest
 from source_carry_state import expected_source_digests, source_carries_prepared, source_carry_order
 
-TAG = "v0.20.2"
+TAG = "v0.21.0"
 PLATFORMS = ("android", "ios", "linux", "macos", "windows")
 ANDROID_ONLY = {
     "runtime/components/BUILD",

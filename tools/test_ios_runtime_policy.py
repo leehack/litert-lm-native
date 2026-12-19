@@ -25,28 +25,6 @@ from qualification_scope import MATRIX
 
 
 class IosSourcePolicyTest(unittest.TestCase):
-    def test_missing_or_changed_source_gate_prevents_build(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            gate = root / "runtime/conversation/model_data_processor/BUILD"
-            gate.parent.mkdir(parents=True)
-            fixture = (Path(__file__).parent / "fixtures/ios_fst_gate.BUILD").read_text()
-            for text in ("", fixture.replace('"LITERT_LM_FST_CONSTRAINTS_DISABLED": "1"', '"OTHER": "1"'),
-                         fixture.replace(':litert_lm_fst_constraints_disabled": []', ':other": []', 1)):
-                gate.write_text(text)
-                with (patch.object(builder, "materialize_git_lfs_libraries", return_value=0),
-                      patch.object(builder, "verify_carried_dependency_pins"),
-                      patch.object(builder, "source_carries_prepared", return_value=False),
-                      patch.object(builder, "patch_asr_untimed_overlap"),
-                      patch.object(builder, "patch_stream_finish_reason"),
-                      patch.object(builder, "patch_stream_usage"),
-                      patch.object(builder, "patch_huggingface_token_bytes"),
-                      patch.object(builder, "apply_android_gpu_safety"),
-                      patch.object(builder, "run") as run):
-                    with self.assertRaisesRegex(RuntimeError, "gate"):
-                        builder.build_runtime(root, "ios", "arm64", "v0.20.2", "1")
-                    run.assert_not_called()
-
     def test_unknown_compatibility_tag_cannot_disable_policy(self) -> None:
         for tag in ("", "g" + "a" * 12, "v0.17.0-7"):
             with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "compatibility tag"):
@@ -175,19 +153,24 @@ class IosBinaryPolicyTest(unittest.TestCase):
             policy.validate_ios_directory(directory)
 
     def test_source_builder_finalizes_both_source_entry_paths(self) -> None:
-        for local_source in (False, True):
-            with self.subTest(local_source=local_source), tempfile.TemporaryDirectory() as tmp:
+        for local_source, stale_provider in ((False, False), (True, False), (False, True), (True, True)):
+            with self.subTest(local_source=local_source, stale_provider=stale_provider), \
+                    tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 output = self.build(root / "source", "LiteRtLm")
                 directory = root / "bin/ios/arm64"
-                provider = self.build(directory, "GemmaModelConstraintProvider")
-                arguments = ["builder", "--upstream-tag", "v0.20.2", "--platform", "ios", "--arch", "arm64"]
+                provider = self.build(directory, "GemmaModelConstraintProvider") if stale_provider else None
+                arguments = ["builder", "--upstream-tag", "v0.21.0", "--platform", "ios", "--arch", "arm64"]
                 if local_source:
                     arguments += ["--source-root", str(root / "source")]
                 with patch.object(sys, "argv", arguments), patch.object(builder, "BIN_DIR", root / "bin"), patch.object(builder, "download_upstream", return_value=root / "source"), patch.object(builder, "build_runtime", return_value=output), patch.object(builder, "validate_exported_symbols"), patch.object(builder, "validate_in_process_litert_linkage"), patch.object(builder, "stage_runtime_dependencies"), patch.object(builder, "stage_runtime_overrides"):
-                    self.assertEqual(builder.main(), 0)
-                self.assertFalse(provider.exists())
-                policy.validate_ios_directory(directory)
+                    if stale_provider:
+                        with self.assertRaisesRegex(RuntimeError, "Provider-free iOS inventory contains"):
+                            builder.main()
+                        self.assertTrue(provider.exists())
+                    else:
+                        self.assertEqual(builder.main(), 0)
+                        policy.validate_ios_directory(directory)
 
     def test_production_source_packager_gate_runs_before_staging(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

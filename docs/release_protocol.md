@@ -61,10 +61,10 @@ and immediate lower same-line predecessor, reuse or decrease of a rebuild number
 legacy output forms, partial publication matrices, and publication without the
 required real-model smoke evidence.
 
-Source builds at the current ref use the v0.20.2 compatibility baseline.
-`tools/fixtures/source_patches_v0200.json` and `source_patches_v0201.json`
-freeze each line's terminal carry inventory, from `v0.20.0-2` and
-`v0.20.1-5` respectively. Reproduce earlier builds and validate their
+Source builds at the current ref use the v0.21.0 compatibility baseline.
+`tools/fixtures/source_patches_v0200.json`, `source_patches_v0201.json` and
+`source_patches_v0202.json` freeze each line's terminal carry inventory, from
+`v0.20.0-2`, `v0.20.1-5` and `v0.20.2` respectively. Reproduce earlier builds and validate their
 historical carry records at the native commit recorded in their manifest
 and with that commit's release workflow.
 
@@ -76,6 +76,10 @@ macOS C-runtime XCFramework archives unless explicitly listed in
 `SOURCE_ONLY_STABLE_TAGS`. Upstream v0.20.2 publishes CLI binaries and uses
 source-built Apple runtimes in this repository. Its manifest declares
 `officialUpstreamAssets: false` and omits the official-assets archive.
+Upstream v0.21.0 publishes two Apple runtime archives, two CLI binaries and
+`litert_lm_c_api-1.2.0.zip`, which contains C API headers and `liblitert-lm`
+libraries for seven targets. Its release requires and records all five
+(`EXPECTED_OFFICIAL_RELEASE_ASSETS`).
 Upstream v0.16.1 and unreviewed tags missing the required archives fail before
 matrix allocation.
 

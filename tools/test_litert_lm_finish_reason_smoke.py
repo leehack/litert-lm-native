@@ -70,10 +70,11 @@ class FinishReasonSmokeTest(unittest.TestCase):
         self.assertEqual(smoke.expected_abi_version("v0.20.0"), 1)
         self.assertEqual(smoke.expected_abi_version("v0.20.1"), 1)
         self.assertEqual(smoke.expected_abi_version("v0.20.2"), 1)
+        self.assertEqual(smoke.expected_abi_version("v0.21.0"), 1)
         with self.assertRaisesRegex(RuntimeError, "historical native release ref"):
             smoke.expected_abi_version("v0.19.1")
         with self.assertRaisesRegex(RuntimeError, "no explicit decision"):
-            smoke.expected_abi_version("v0.20.3")
+            smoke.expected_abi_version("v0.21.1")
 
     def test_abi_only_requires_the_tag_in_process_litert_marker(self) -> None:
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
@@ -86,7 +87,7 @@ class FinishReasonSmokeTest(unittest.TestCase):
                     self.assertEqual(smoke.in_process_litert_matches(library, tag), expected)
 
     def test_abi_only_main_fails_when_the_in_process_marker_mismatches(self) -> None:
-        tag = "v0.20.2"
+        tag = "v0.21.0"
         for marker, expected_status in ((1, 0), (0, 1)):
             library = SimpleNamespace(
                 stream_proxy_finish_reason_abi_version=Mock(
@@ -98,18 +99,20 @@ class FinishReasonSmokeTest(unittest.TestCase):
             with self.subTest(marker=marker), \
                     patch.object(sys, "argv", argv), \
                     patch.object(smoke, "bind", return_value=SimpleNamespace(
-                        library=library, api_version=lambda: (1, 1, 0))), \
+                        library=library, api_version=lambda: (1, 2, 0))), \
                     redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 self.assertEqual(smoke.main(), expected_status)
 
-    def test_v020_abi_only_requires_c_api_1_1_0(self) -> None:
+    def test_abi_only_requires_the_tag_c_api_version(self) -> None:
+        self.assertEqual(smoke.expected_c_api_version("v0.20.2"), (1, 1, 0))
+        self.assertEqual(smoke.expected_c_api_version("v0.21.0"), (1, 2, 0))
         argv = ["smoke", "--library", "runtime.so", "--abi-only",
-                "--upstream-tag", "v0.20.2"]
+                "--upstream-tag", "v0.21.0"]
         library = SimpleNamespace(
             stream_proxy_finish_reason_abi_version=Mock(return_value=1),
             litert_lm_native_in_process_litert_abi_version=Mock(return_value=1),
         )
-        for version, expected in (((1, 0, 0), 1), ((1, 1, 0), 0), ((1, 2, 0), 1)):
+        for version, expected in (((1, 1, 0), 1), ((1, 2, 0), 0), ((1, 3, 0), 1)):
             api = SimpleNamespace(library=library, api_version=lambda: version)
             with self.subTest(version=version), patch.object(sys, "argv", argv), \
                     patch.object(smoke, "bind", return_value=api), redirect_stdout(io.StringIO()):

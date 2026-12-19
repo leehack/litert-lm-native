@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from litert_lm_c_api import CApi
-from litert_lm_symbols import in_process_litert_abi_version
+from litert_lm_symbols import in_process_litert_abi_version, is_at_least
 from source_patch_utils import active_source_carries
 
 FINISH_REASONS = {
@@ -183,9 +183,13 @@ def mismatches(results: list[dict[str, object]]) -> list[str]:
 
 
 def expected_abi_version(upstream_tag: str) -> int:
-    if upstream_tag not in {"v0.20.0", "v0.20.1"} and not active_source_carries(upstream_tag):
-        raise RuntimeError("Use the historical native release ref to qualify LiteRT-LM before v0.20.2")
+    if upstream_tag not in {"v0.20.0", "v0.20.1", "v0.20.2"} and not active_source_carries(upstream_tag):
+        raise RuntimeError("Use the historical native release ref to qualify LiteRT-LM before v0.21.0")
     return 1
+
+
+def expected_c_api_version(upstream_tag: str) -> tuple[int, int, int]:
+    return (1, 2, 0) if is_at_least(upstream_tag, (0, 21, 0)) else (1, 1, 0)
 
 
 def in_process_litert_matches(library, upstream_tag: str) -> bool:
@@ -231,8 +235,9 @@ def main() -> int:
         print(f"stream_proxy_finish_reason_abi_version() = {version}; "
               f"{args.upstream_tag} expects {expected}")
         c_version = api.api_version()
-        print(f"LiteRT-LM C API version: {c_version}; expected (1, 1, 0)")
-        if c_version != (1, 1, 0):
+        expected_c_version = expected_c_api_version(args.upstream_tag)
+        print(f"LiteRT-LM C API version: {c_version}; expected {expected_c_version}")
+        if c_version != expected_c_version:
             return 1
         in_process = in_process_litert_matches(library, args.upstream_tag)
         return 0 if version == expected and in_process else 1

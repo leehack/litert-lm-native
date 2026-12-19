@@ -9,12 +9,12 @@ from source_patch_utils import active_source_carries, apply_source_patch
 PATCH_PATH = "native/bridge/android_automatic_gpu_v020.patch"
 SOURCES = {
     "runtime/executor/BUILD": (
-        "5b1d9480acb395bb399f983913b81308a2b0a2b336e77ba3e858b869df9d95a9",
-        "ce83f62f3b8c1547bb1959121ede7995e1898ff5d288d7ecaf120dffa139f296",
+        "2820421d945e95b77df59006e0addb982756fb360ad04ba2409218d78ccaf862",
+        "d7cf554879e31e5952a923aa28762c164be4998149b21b8027b59b6d619667dd",
     ),
     "runtime/components/BUILD": (
-        "a5979921e502c391286e434fa5d567754a9b612bc3257d38ea056b43c999a432",
-        "e9bb1da7b1d919319b917914495989420864c4583f2a71cb0d2779459871cb8e",
+        "9a451f204750e23aca69c8055f498cb7ed8b5653801aca69a8a7203b874db94b",
+        "51de2304edcfba97749de4ff2cc86666b5bd76dec2c17a78335728247d9caf30",
     ),
 }
 EXECUTOR_PREFIX = "//runtime/executor:"

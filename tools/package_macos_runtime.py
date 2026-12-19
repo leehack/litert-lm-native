@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from ios_runtime_policy import reject_provider_files
 from litert_lm_symbols import (
     APPLE_STATIC_GPU_ACCELERATOR_SYMBOLS,
     BRIDGE_SYMBOLS,
@@ -34,12 +35,6 @@ BIN_DIR = REPO_ROOT / "bin"
 DIST_OFFICIAL_DIR = REPO_ROOT / "dist" / "official"
 BRIDGE_SOURCE = REPO_ROOT / "native" / "bridge" / "litert_lm_bridge.c"
 DEFAULT_MACOS_MINIMUM_OS = "14.0"
-
-REQUIRED_PROVIDER_SYMBOLS = [
-    b"LiteRtLmGemmaModelConstraintProvider_Create",
-    b"LiteRtLmGemmaModelConstraintProvider_CreateConstraintFromTools",
-    b"LiteRtLmGemmaModelConstraintProvider_Destroy",
-]
 
 MACOS_GPU_SYMBOLS = (
     b"LiteRtAcceleratorImpl",
@@ -106,7 +101,6 @@ def validate_upstream_symbols(output: Path, upstream_tag: str) -> None:
     data = output.read_bytes()
     required_symbols = (
         required_c_api_symbols(upstream_tag)
-        + REQUIRED_PROVIDER_SYMBOLS
         + list(MACOS_GPU_SYMBOLS)
     )
     missing = [
@@ -396,6 +390,7 @@ def package_macos_runtime(
     require_official: bool = False,
 ) -> list[Path]:
     reject_unsupported_macos_runtime_dirs(BIN_DIR / "macos")
+    reject_provider_files(BIN_DIR / "macos", upstream_tag)
     if has_asr_bridge(upstream_tag):
         print(
             "Using source-built macOS runtimes so the v0.16+ ASR bridge "

@@ -30,7 +30,7 @@ class V020DecisionsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             owner = Path(temp)
             subprocess.run(["git", "init", "--quiet", str(owner)], check=True)
-            source_root = owner / ".tmp" / "litert-build" / "LiteRT-LM-v0.20.2"
+            source_root = owner / ".tmp" / "litert-build" / "LiteRT-LM-v0.21.0"
             patch_file = owner / "carry.patch"
             for module, name, apply, identities in names_and_appliers:
                 with self.subTest(source=name):
@@ -47,13 +47,13 @@ class V020DecisionsTest(unittest.TestCase):
                         else "USAGE_PATCH_PATH" if apply is build.patch_stream_usage
                         else "FINISH_REASON_PATCH_PATH")
                     with patch.multiple(module, **{patch_attr: str(patch_file)}, **identities):
-                        apply(source_root, "v0.20.2")
+                        apply(source_root, "v0.21.0")
                     self.assertEqual(source.read_bytes(), after)
                     self.assertFalse((owner / name).exists())
 
     def test_manifest_keeps_audited_carries_with_new_source_identities(self) -> None:
         previous = source_patch_manifest("v0.19.1")
-        records = source_patch_manifest("v0.20.2")
+        records = source_patch_manifest("v0.21.0")
         self.assertEqual(len(records), 56)
         self.assertEqual(previous, [])
         recorded = source_patch_manifest("v0.20.0")
@@ -70,16 +70,23 @@ class V020DecisionsTest(unittest.TestCase):
         self.assertEqual(len({(r["id"], r["source"]) for r in records}), len(records))
         by_id = {r["id"]: r for r in records}
         self.assertNotIn("windows-ml-drift-vulkan-version", by_id)
-        for patch_id in (
-            "android-qwen3-gpu-safety", "huggingface-token-bytes",
-            "stream-finish-reason",
-            "android-automatic-gpu", "litert-xnnpack-fresh-cache", "npu-placement-observation",
-        ):
-            self.assertTrue(by_id[patch_id]["path"].endswith("_v020.patch"))
+        for patch_id, path in {
+            "android-qwen3-gpu-safety": "android_gpu_safety_v020.patch",
+            "huggingface-token-bytes": "huggingface_token_bytes_v020.patch",
+            "android-automatic-gpu": "android_automatic_gpu_v020.patch",
+            "litert-xnnpack-fresh-cache": "litert_xnnpack_fresh_cache_v020.patch",
+            "stream-finish-reason": "stream_finish_reason_v021.patch",
+            "stream-usage": "stream_usage_v021.patch",
+            "npu-resolved-settings": "npu_resolved_settings_v021.patch",
+        }.items():
+            self.assertEqual(by_id[patch_id]["path"], f"native/bridge/{path}")
+        self.assertEqual(
+            {r["path"] for r in records if r["id"] == "npu-placement-observation"},
+            {"native/bridge/npu_placement_lm_v021.patch",
+             "native/bridge/npu_placement_litert_v020.patch"})
         self.assertEqual(
             by_id["asr-untimed-overlap"]["path"], "native/bridge/asr_untimed_overlap_v019.patch",
         )
-        self.assertEqual(by_id["stream-usage"]["path"], "native/bridge/stream_usage_v0201.patch")
         self.assertEqual(
             by_id["litert-opencl-device-record"]["path"],
             "native/bridge/litert_opencl_device_record_v0201.patch")
@@ -89,10 +96,17 @@ class V020DecisionsTest(unittest.TestCase):
         self.assertEqual(
             by_id["litert-windows-mmap-handle"]["path"],
             "native/bridge/litert_windows_mmap_handle_v0201.patch")
-        self.assertEqual(XNNPACK_COMMIT, "d89ef6669a14db203b3b7935b1b3862cb63fb6df")
+        self.assertEqual(XNNPACK_COMMIT, "3d9b1d60035b59d6808abe82ca1ae5bfc05df5a0")
         self.assertEqual(prebuilt_overrides("v0.19.1"), ())
         with self.assertRaisesRegex(RuntimeError, "no explicit decision"):
-            source_patch_manifest("v0.20.3")
+            source_patch_manifest("v0.21.1")
+
+    def test_v0202_terminal_carry_inventory(self) -> None:
+        fixture = Path(__file__).parent / "fixtures/source_patches_v0202.json"
+        records = source_patch_manifest("v0.20.2")
+        self.assertEqual(records, json.loads(fixture.read_text(encoding="utf-8")))
+        self.assertEqual(len(records), 56)
+        self.assertEqual(len({record["id"] for record in records}), 14)
 
     def test_v0201_terminal_carry_inventory(self) -> None:
         fixture = Path(__file__).parent / "fixtures/source_patches_v0201.json"

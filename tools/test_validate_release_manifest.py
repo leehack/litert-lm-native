@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import generate_schema2_contract_fixture as contract_fixture
+import package_official_release_assets
 import package_release
 import validate_runtime_artifacts
 from generate_schema2_contract_fixture import (
@@ -22,6 +23,7 @@ from generate_schema2_contract_fixture import (
 from validate_release_manifest import (
     allowed_spm_assets,
     main,
+    required_spm_assets,
     validate_schema_2_identity,
     validate_schema_2_payload,
 )
@@ -29,6 +31,116 @@ from validate_runtime_artifacts import (
     OFFICIAL_APPLE_RUNTIME_ARCHIVES,
     required_runtime_artifacts,
 )
+
+
+V021_OFFICIAL_NAMES = {
+    "CLiteRTLM.xcframework.zip",
+    "CLiteRTLM_mac.xcframework.zip",
+    "litert_lm_c_api-1.2.0.zip",
+    "litert_lm_main.android_x86_64",
+    "litert_lm_main.linux_x86_64",
+}
+
+
+class ValidateV021PackagingTest(unittest.TestCase):
+    def test_official_assets_download_only_the_expected_inventory(self) -> None:
+        assets = [
+            {"name": name, "browser_download_url": f"https://example.invalid/{name}"}
+            for name in sorted(V021_OFFICIAL_NAMES)
+        ]
+        with tempfile.TemporaryDirectory() as temp, patch.object(
+            package_official_release_assets, "DIST_DIR", Path(temp)
+        ), patch.object(package_official_release_assets, "fetch_json") as release, patch.object(
+            package_official_release_assets, "download"
+        ) as download, patch.object(sys, "argv", ["package", "--upstream-tag", "v0.21.0"]):
+            release.return_value = {"assets": [
+                *assets, {"name": "GemmaModelConstraintProvider.xcframework.zip"}
+            ]}
+            with self.assertRaisesRegex(SystemExit, "unexpected=.*GemmaModelConstraintProvider"):
+                package_official_release_assets.main()
+            download.assert_not_called()
+            release.return_value = {"assets": assets}
+            self.assertEqual(package_official_release_assets.main(), 0)
+            self.assertEqual({call.args[1].name for call in download.call_args_list}, V021_OFFICIAL_NAMES)
+            self.assertEqual(download.call_count, 5)
+
+    def test_v021_manifest_requires_all_official_assets_and_rejects_provider(self) -> None:
+        tag = "v0.21.0"
+        official_dir = Path("dist/official") / tag
+        spm_dir = Path("dist/spm") / tag
+        identity = {
+            "upstream_tag": tag,
+            "upstream_commit": "a38b9962f8f24a65b23d2d870770e43d7da2c8f6",
+            "compatibility_tag": tag,
+            "release_tag": tag,
+            "native_commit": NATIVE_COMMIT,
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            paths = required_runtime_artifacts(tag, include_official_assets=False)
+            paths.extend(official_dir / name for name in V021_OFFICIAL_NAMES)
+            paths.extend(spm_dir / pattern.format(tag=tag) for pattern in required_spm_assets(tag))
+            for relative in paths:
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b"fixture")
+            with patch.multiple(
+                package_release, REPO_ROOT=root, BIN_DIR=root / "bin",
+                WEB_DIST_DIR=root / "web/dist", DIST_DIR=root / "dist", SHA256SUMS_PATH=root / "SHA256SUMS",
+            ), patch.object(
+                package_release, "validate_ios_directory"
+            ), patch.object(
+                package_release, "validate_ios_archives"
+            ), patch.object(
+                package_release, "source_patch_manifest", return_value=[]
+            ), patch.object(
+                package_release, "prebuilt_override_manifest", return_value=[]
+            ), patch(
+                "validate_release_manifest.prebuilt_override_manifest", return_value=[]
+            ), patch(
+                "validate_release_manifest.source_patch_manifest", return_value=[]
+            ), patch(
+                "litert_lm_symbols.ASR_BRIDGE_LAST_QUALIFIED_BASELINE", (0, 21, 0)
+            ):
+                manifest = package_release.build_manifest(**identity, official_upstream_assets=True)
+                validate_schema_2_payload(manifest, **identity)
+                self.assertTrue(manifest["capabilities"]["officialUpstreamAssets"])
+                self.assertEqual(
+                    {
+                        Path(item["path"]).name for item in manifest["artifacts"]
+                        if Path(item["path"]).parent == official_dir
+                    },
+                    V021_OFFICIAL_NAMES,
+                )
+                checksum_paths = {
+                    line.split("  ", 1)[1] for line in (root / "SHA256SUMS").read_text().splitlines()
+                }
+                self.assertTrue({(official_dir / name).as_posix() for name in V021_OFFICIAL_NAMES} <= checksum_paths)
+
+                missing = deepcopy(manifest)
+                cli_path = (official_dir / "litert_lm_main.linux_x86_64").as_posix()
+                missing["artifacts"] = [item for item in missing["artifacts"] if item["path"] != cli_path]
+                with self.assertRaisesRegex(SystemExit, "missing=.*litert_lm_main.linux_x86_64"):
+                    validate_schema_2_payload(missing, **identity)
+
+                for provider_dir, name, message in (
+                    (official_dir, "GemmaModelConstraintProvider.xcframework.zip",
+                     "official upstream artifact inventory mismatch.*unexpected="),
+                    (spm_dir, f"litert-lm-native-apple-GemmaModelConstraintProvider-xcframework-{tag}.zip",
+                     "SPM artifact inventory mismatch.*unexpected="),
+                    (Path("bin/windows/x64"), "libGemmaModelConstraintProvider.dll",
+                     "unexpected Gemma constraint provider artifact"),
+                ):
+                    with self.subTest(path=provider_dir / name):
+                        unexpected = deepcopy(manifest)
+                        record = deepcopy(next(
+                            item for item in unexpected["artifacts"]
+                            if Path(item["path"]).parent == provider_dir
+                        ))
+                        record.update(path=(provider_dir / name).as_posix(), fileName=name)
+                        unexpected["artifacts"].append(record)
+                        with self.assertRaisesRegex(SystemExit, message):
+                            validate_schema_2_payload(unexpected, **identity)
 
 
 class ValidateReleaseManifestTest(unittest.TestCase):

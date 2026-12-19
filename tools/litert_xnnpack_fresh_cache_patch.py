@@ -8,12 +8,12 @@ from source_patch_utils import active_source_carries
 PATCH_PATH = "native/bridge/litert_xnnpack_fresh_cache_v020.patch"
 SOURCES = {
     "tflite/delegates/xnnpack/weight_cache.cc": (
-        "95f6a194783f50ea79647ee7ed06ac7283fa948237554da3375fdd7e9cb78af7",
-        "977edd7c83033a3fd4c4ced860f5add042a809f3fcddb6d75c5fda62ad1483cb",
+        "5f238b538442da647631dcfcab88bb840e60f46d4246f6ac1c01f4154883b644",
+        "b631d777e28428269bb0847fe6231d1b69224583dc4591c51e56c6c76a3db0b8",
     ),
     "tflite/delegates/xnnpack/weight_cache.h": (
-        "9555b182e9ae786c3effcbdaad99100a15b0973fe8e162f89e1c60cfc5827b22",
-        "6ad198b56faa65dae4be85806604984f5b040960f4aa68a9905b94962f9c7c82",
+        "d8cda8ddb2371d679c01debaa6db9e7ac2ea6642aca662c21d8960009e097e62",
+        "6ab466fcb9afa7df93898f356d6476789bc4c9d9d6a47ba354f167f086396f20",
     ),
 }
 

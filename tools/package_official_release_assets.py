@@ -7,6 +7,7 @@ import shutil
 from pathlib import Path
 
 from download_utils import download_to_path, fetch_json as fetch_json_with_retries
+from validate_runtime_artifacts import EXPECTED_OFFICIAL_RELEASE_ASSETS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DIST_DIR = REPO_ROOT / "dist" / "official"
@@ -41,13 +42,24 @@ def main() -> int:
     parser.add_argument("--clean", action="store_true")
     args = parser.parse_args()
 
+    release = fetch_json(f"{GITHUB_API}/releases/tags/{args.upstream_tag}")
+    assets = release.get("assets", [])
+    expected = EXPECTED_OFFICIAL_RELEASE_ASSETS.get(args.upstream_tag)
+    if expected is not None:
+        names = [asset["name"] for asset in assets]
+        missing = set(expected) - set(names)
+        unexpected = set(names) - set(expected)
+        if missing or unexpected or len(names) != len(set(names)):
+            raise SystemExit(
+                "Official upstream asset inventory mismatch; "
+                f"missing={sorted(missing)}, unexpected={sorted(unexpected)}, "
+                f"count={len(names)} (expected {len(expected)})"
+            )
+
     target_dir = DIST_DIR / args.upstream_tag
     if args.clean and target_dir.exists():
         shutil.rmtree(target_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
-
-    release = fetch_json(f"{GITHUB_API}/releases/tags/{args.upstream_tag}")
-    assets = release.get("assets", [])
     for asset in assets:
         name = asset["name"]
         print(f"Downloading upstream release asset: {name}", flush=True)

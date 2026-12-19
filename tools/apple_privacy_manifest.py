@@ -47,10 +47,7 @@ Declaration = dict[str, tuple[str, ...]]
 # Reasons chosen from the call-site audit in docs/apple_privacy_manifest.md,
 # keyed by framework and XCFramework `SupportedPlatform`.
 DECLARATIONS: dict[tuple[str, str], Declaration] = {
-    ("LiteRtLm", "ios"): {
-        FILE_TIMESTAMP: ("C617.1", "3B52.1"),
-        SYSTEM_BOOT_TIME: ("35F9.1",),
-    },
+    ("LiteRtLm", "ios"): {FILE_TIMESTAMP: ("C617.1", "3B52.1")},
     ("LiteRtLm", "macos"): {FILE_TIMESTAMP: ("C617.1", "3B52.1")},
     ("CLiteRTLM", "ios"): {},
     ("LiteRtMetalAccelerator", "ios"): {

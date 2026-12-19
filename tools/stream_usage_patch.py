@@ -5,52 +5,52 @@ from pathlib import Path
 from source_patch_utils import active_source_carries
 
 BAZEL_DEFINE = "--define=litert_lm_usage_api=true"
-PATCH_PATH = "native/bridge/stream_usage_v0201.patch"
+PATCH_PATH = "native/bridge/stream_usage_v021.patch"
 # Preimages are the stream finish-reason postimages where both patches apply.
 SOURCES = {
     "c/c_api_internal.h": (
-        "546a4e509e368d2d0a3232df4f9c204d9c66beb9fe17fdca089e1ce5a545a777",
-        "fe839282b929472b281171a944cbde11135da92bc79f27e811ce0b37b95f24e6",
+        "7476f0a86f33815a2e9ce0ebddf98aa42ce000056449b8fd63ec1f520600985c",
+        "14d1a5090e12e6c2221f1fa4fb930ba1ae6e8c9663f6a67968087749203e1eda",
     ),
     "c/conversation.cc": (
-        "ef6ea2b8ec99fdc04704e93dff71ae1d125b2c3269268fd502eb87f6f7fb06e1",
-        "9a27e4f8110d67716fe7be261d1e2c10baaa8ac899d7a84a31071846fb9b6104",
+        "aff7cb156ee6d811595e6263c7c7211ff976284134a0f4c05321cfdcaebd8d1e",
+        "84aff99d9bd7b8071a7192d77acdcc99cbb1a6822d1662f45960e541965d4c59",
     ),
     "c/engine_internal.h": (
-        "e3663bc8be651228f40f6e23cd8ad088bb9975bf85dbc216abf55343157c1ff0",
-        "1cc54704f836129d9bcd9b1d93b2daa6119c155fe5a84c4ac8467460e7a75402",
+        "f0778651ee6dc3a2a1ff474e235ba3537f4c9aaa6f4c37e5a0d19fb1e8641030",
+        "ab569b5c896f7b0c454e64fda1a73f89cea13ccb65e3ae0928e02df957d1baca",
     ),
     "runtime/conversation/BUILD": (
-        "8d16307ef657a19e7ea8b5296d9968ca7bcdea4a148f98930ebdae7f583e456d",
-        "ca6f5ac98e8221b4c807daabbbdea04979bf9ed0ce2a03c34d8a97b79d2d6a4c",
+        "5d8d765245a8adad244191c8104d88e9867c687c892a3bc5d1fe9549f8639e23",
+        "e4b12e28bf51ad029d6d9c4f542c6b6bd5a34276bbb8f9b0cfb829c8fc8f1f96",
     ),
     "runtime/conversation/conversation.cc": (
-        "fe59428d7105b5734bf432ed8694924f8cb936a338ce935058e64bcc878a53b9",
-        "ffe1180fbc4147b84708695e8cbd39ff63c69edd76531449b448a08a217e99d5",
+        "09348fbfac681ff0c94ff1ce35afabc5808c75b7786507f36c04220245946a97",
+        "ca30bd2fed4b960290bf5f0c0abf917b60b9703d3d54b26b40caeb3d452957bc",
     ),
     "runtime/conversation/conversation.h": (
-        "1f4dfc4fb3d23d066dcf3c843326de66fa94bd18d81620f6abb956242669dcac",
-        "a0b6ed54161022b010e8c50bb79a7be78c9fd0325bc0b7c1331bdd872c1b93e9",
+        "b40a35b4abb3ee7d9d2e495fbdbe12e39e2821a25e050d012e1e82ecc0a7aa21",
+        "db104e24bc9ffdea1a0a567ca99506cdb94ac4ec9fe38d11b11a58caf996bdf8",
     ),
     "runtime/core/BUILD": (
-        "26323319fa76268aa688fca90b2cde77d8ed30a49956bbb79331acc0fb5bcead",
-        "0ab08e4ba209128e1d8640ee535d4e6dc5c3a9e2553f8c9a46186d5edc1db346",
+        "3f8da4055347f14f6bd74121355f4e01c4f5ec88fdb1adc37e7b6cbe0dbc4623",
+        "0eef15c1a1a2762ad63b364905e1f165d457ba6180a0234fb1e0bf7a038164c7",
     ),
     "runtime/core/tasks.cc": (
-        "38e068714f2995b86fb57121f2261369c471e1d5040a812f2531bacd96cb080a",
-        "4b1c52ae111c5f709ed84665fbe0901fbc97557ce85dabe7a5a6623a33e923b9",
+        "f9de78820c1820821d3e3810ff5a22676e28d25d99337a39dee1a3dbe5e71308",
+        "c76b844d0f2b9ae9c618bfa72b3489a14e56a2909740f5f87bc5c530e59b5134",
     ),
     "runtime/framework/resource_management/BUILD": (
-        "cab3d9f02f01f98482b5eadd7d18437967f6c725128c71f5899ed61fc92260ed",
-        "deb0674596fa62c008f48b66c3f13ae24f7e51a01d42d90d7f3c6024c4604d08",
+        "005075131a21d5849dc2f84171524619066872ec8606ba9184abe3e2baf45488",
+        "b23cc3c78a8c3163855b7b84c51acbb846c4fd7a8bc13ef0f5749af308611e43",
     ),
     "runtime/framework/resource_management/serial_execution_manager.cc": (
-        "38c7f03e7542b8a9e416a6d5f8ed956ef23801e68251b60ef041d5153cabfede",
-        "cbc61a47697eee6618f5961c898c68fa4100f678ae39a583353642dc36e8bd4a",
+        "dc2bd08d7781c289ac2c5166d0d76b084b8b92a485b25146a35ed84df58ee81a",
+        "558fed761995955dd9120f6f3645d410bd7189ed04768b019db264cbdab17a3d",
     ),
     "runtime/framework/resource_management/threaded_execution_manager.cc": (
-        "01417ccec31d4fbd367d8c35ad4e8bfe17b595ec93889aa8ab659a9d9b0670ed",
-        "38379da1009cdee5d69efbd7ed30df0a7e531cb7ac988f069841e965b70c5e60",
+        "6a596e2bb2797e308beb0780462e9514f9493debbe3ff1208318b958fd47aea7",
+        "2c969f4fb17d8de02e35b24bbe45e856bf532e24e5edfec4df71ba02f404768f",
     ),
 }
 

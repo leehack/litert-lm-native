@@ -11,9 +11,9 @@ permissions:
   contents: read
 
 env:
-  QUALIFICATION_RELEASE_TAG: v0.20.2
-  QUALIFICATION_UPSTREAM_TAG: v0.20.2
-  QUALIFICATION_UPSTREAM_COMMIT: 5a1cfa11ddc9c46c81a9641224ab4204c1ae8f83
+  QUALIFICATION_RELEASE_TAG: v0.21.0
+  QUALIFICATION_UPSTREAM_TAG: v0.21.0
+  QUALIFICATION_UPSTREAM_COMMIT: a38b9962f8f24a65b23d2d870770e43d7da2c8f6
 
 jobs:
   preflight:
@@ -213,7 +213,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: google-ai-edge/LiteRT
-          ref: 28e1e805d5abc7ecd1951f8cf0fbde739cd6f709
+          ref: e12b78b3e474e4e6f35cb9d15258d3f4b6d9c765
           path: litert-mmap-upstream
           sparse-checkout: |
             ml_drift_delegate/delegate/serialization_weight_cache

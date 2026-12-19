@@ -1,34 +1,14 @@
-"""Verify the ML Drift archive and upstream patches for Windows and Apple builds."""
+"""Verify the ML Drift archive that Windows and Apple builds compile."""
 
-import ast
-import hashlib
 import re
-from pathlib import Path
 
-ML_DRIFT_REF = "1b18771f44c0be3d972847b31a80f6dc3d6964b5"
-ML_DRIFT_ARCHIVE_SHA256 = "0a7384901754a4ee84220561bcf5447fde4363cbc8a42c94743f183d178feb30"
-SOURCE = "ml_drift/common/gpu_info.h"
-ML_DRIFT_BUILD_PATH = "third_party/ml_drift/BUILD"
-ML_DRIFT_BUILD_SHA256 = "eeb1eb73f313e418b93f192f6b8e86fb74d35e61128c356c950b899e1d6873e8"
-METAL_BUFFER_LIMITS_PATCH_PATH = "third_party/ml_drift/metal_buffer_limits.patch"
-METAL_BUFFER_LIMITS_PATCH_SHA256 = "a10aa9bd33ef54cf9b79e9def361145060e0871f7933f867c0bff064e3aa92c7"
-METAL_BUFFER_LIMITS_LABEL = "@//third_party/ml_drift:metal_buffer_limits.patch"
-POSTIMAGES = {
-    SOURCE: "d45e6b51c7782fd9b46fe598f50e661f459b696ab05a4e25dc5c66c84060bd36",
-    "ml_drift/common/gpu_info.cc": "d96684ade37d33f39c8f7465e18d88daa9cc50f7eec46e2b3568297ec842ae48",
-    "ml_drift/common/gpu_model_builder.cc": "f8e4856c8d482473c03c8813d70b0a9a83d665571eeaa62a0bb719ec5b6cf655",
-}
-POSTIMAGE_SHA256 = POSTIMAGES[SOURCE]
+ML_DRIFT_REF = "22c0ba79714537e735efaa5cbb79589f066d5c95"
+ML_DRIFT_ARCHIVE_SHA256 = "6782a316f061d34240ae9226e77b6bfe7066fb13eda723f0109e43a9e85bd1c1"
 
 ARCHIVE_HEADER = 'http_archive(\n    name = "ml_drift",\n'
-VULKAN_SENTINEL_COMMAND = (
-    "grep -q 'uint32_t api_version.* = -1;' ml_drift/common/gpu_info.h && "
-    r"sed -i.bak -e 's|uint32_t api_version\(.*\) = -1;|uint32_t api_version\1 = static_cast<uint32_t>(-1);|g'"
-    " ml_drift/common/gpu_info.h && rm -f ml_drift/common/gpu_info.h.bak"
-)
 
 
-def verify_windows_ml_drift_workspace(workspace: str, source_root: Path | None = None) -> None:
+def verify_windows_ml_drift_workspace(workspace: str) -> None:
     archives = list(re.finditer(
         rf'^{re.escape(ARCHIVE_HEADER)}(.*?)^\)$', workspace,
         re.MULTILINE | re.DOTALL,
@@ -58,47 +38,9 @@ def verify_windows_ml_drift_workspace(workspace: str, source_root: Path | None =
                 not re.search(rf'^    {name} = {re.escape(expected)}$', body, re.MULTILINE)):
             raise RuntimeError(f"Unexpected ML Drift archive {name}; requalify")
 
-    if re.search(r"^[ \t]*patch_args[ \t]*=", body, re.MULTILINE):
-        raise RuntimeError("Unexpected ML Drift patch_args; requalify")
-    declarations = re.findall(r"^[ \t]*patches[ \t]*=", body, re.MULTILINE)
-    patch_list = re.search(r"^    patches = (\[[^\]]*\]),$", body, re.MULTILINE)
-    diagnostic = "Expected exactly the upstream ML Drift metal_buffer_limits patch; requalify"
-    if len(declarations) != 1 or patch_list is None:
-        raise RuntimeError(diagnostic)
-    try:
-        patches = ast.literal_eval(patch_list[1])
-    except (ValueError, SyntaxError) as error:
-        raise RuntimeError(diagnostic) from error
-    if patches != [METAL_BUFFER_LIMITS_LABEL]:
-        raise RuntimeError(diagnostic)
-    if source_root is not None:
-        for path, digest in (
-            (ML_DRIFT_BUILD_PATH, ML_DRIFT_BUILD_SHA256),
-            (METAL_BUFFER_LIMITS_PATCH_PATH, METAL_BUFFER_LIMITS_PATCH_SHA256),
-        ):
-            if not _matches_sha256(source_root / path, digest):
-                raise RuntimeError(f"ML Drift workspace file mismatch for {path}; requalify")
-
-    patch_lists = re.findall(r"^[ \t]*patch_cmds[ \t]*=", body, re.MULTILINE)
-    patch_cmds = re.search(r"^    patch_cmds = (\[\n.*?^    \]),$", body, re.MULTILINE | re.DOTALL)
-    diagnostic = "Expected upstream ML Drift Vulkan sentinel fix in patch_cmds; requalify"
-    if len(patch_lists) != 1 or patch_cmds is None:
-        raise RuntimeError(diagnostic)
-    try:
-        commands = ast.literal_eval(patch_cmds[1])
-    except (ValueError, SyntaxError) as error:
-        raise RuntimeError(diagnostic) from error
-    if commands.count(VULKAN_SENTINEL_COMMAND) != 1:
-        raise RuntimeError(diagnostic)
-
-
-def _matches_sha256(path: Path, expected: str) -> bool:
-    if not path.is_file():
-        return False
-    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == expected
-
-
-def verify_postimage(repository: Path) -> None:
-    for path, digest in POSTIMAGES.items():
-        if not _matches_sha256(repository / path, digest):
-            raise RuntimeError(f"ML Drift postimage mismatch for {path}; requalify")
+    # The pinned archive already carries the Metal buffer limit and the MSVC
+    # Vulkan sentinel fixes; an upstream patch here would be an unaudited source change.
+    patched = re.findall(r"^[ \t]*(patch_args|patches|patch_cmds)[ \t]*=", body, re.MULTILINE)
+    if patched:
+        raise RuntimeError(
+            f"Unexpected ML Drift {patched[0]}; requalify the Windows and Apple sources")

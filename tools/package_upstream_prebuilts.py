@@ -10,6 +10,7 @@ from pathlib import Path
 
 from download_utils import download_to_path
 from git_lfs_utils import materialize_git_lfs_libraries
+from ios_runtime_policy import reject_provider_files
 from litert_lm_symbols import (
     APPLE_METAL_ACCELERATOR_LIBRARY,
     APPLE_LITERT_LIBRARY,
@@ -86,6 +87,7 @@ def copy_prebuilts(
     clean: bool,
     upstream_ref: str | None = None,
 ) -> int:
+    reject_provider_files(source_root / "prebuilt", upstream_tag)
     copied = 0
     for upstream_name, (platform, arch) in PREBUILT_TARGETS.items():
         source_dir = source_root / "prebuilt" / upstream_name
@@ -113,6 +115,7 @@ def copy_prebuilts(
             shutil.copy2(file, target_dir / file.name)
             copied += 1
         print(f"Packaged {upstream_name} -> {target_dir}", flush=True)
+    reject_provider_files(BIN_DIR, upstream_tag)
     return copied
 
 

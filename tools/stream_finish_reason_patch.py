@@ -5,35 +5,35 @@ from pathlib import Path
 from source_patch_utils import active_source_carries
 
 BAZEL_DEFINE = "--define=litert_lm_finish_reason_api=true"
-PATCH_PATH = "native/bridge/stream_finish_reason_v020.patch"
+PATCH_PATH = "native/bridge/stream_finish_reason_v021.patch"
 SOURCES = {
     "c/c_api_internal.h": (
-        "bcd6bce2a4b986f2cac4ba8869fef944cd3ee2fa47f21f837a1ff5c5876c1504",
-        "546a4e509e368d2d0a3232df4f9c204d9c66beb9fe17fdca089e1ce5a545a777",
+        "20de74cd86e40224e4ca2d3628d5e728e52dc171c2224bc67c14580eedb7f2df",
+        "7476f0a86f33815a2e9ce0ebddf98aa42ce000056449b8fd63ec1f520600985c",
     ),
     "c/conversation.cc": (
-        "518fe5457b36a020fe49b8370390ee47725afd083f457a7b92877fc55e98c246",
-        "ef6ea2b8ec99fdc04704e93dff71ae1d125b2c3269268fd502eb87f6f7fb06e1",
+        "1c577da7f0838aaa47fa676ed1bb8968e190a7e9bf97a7e0980cb74a0c57a436",
+        "aff7cb156ee6d811595e6263c7c7211ff976284134a0f4c05321cfdcaebd8d1e",
     ),
     "c/engine_internal.h": (
-        "7955c97b6f1c02a8a7828c370d7ec869dc1f1e23b3fa030b1d075e4a6a495af7",
-        "e3663bc8be651228f40f6e23cd8ad088bb9975bf85dbc216abf55343157c1ff0",
+        "a76b71ff9fdf95ca989e14900f083e3bf421661483e9312bf1e54f2130d59224",
+        "f0778651ee6dc3a2a1ff474e235ba3537f4c9aaa6f4c37e5a0d19fb1e8641030",
     ),
     "runtime/conversation/conversation.cc": (
-        "7e4e3ce8ddcb55acfa883c05fd78b9566beb9cd66396aa5bf74f7fce5eee680c",
-        "fe59428d7105b5734bf432ed8694924f8cb936a338ce935058e64bcc878a53b9",
+        "cb208e241fedb610aa3b46660e635a1dacf5ce1b469d9969a006b240687473ec",
+        "09348fbfac681ff0c94ff1ce35afabc5808c75b7786507f36c04220245946a97",
     ),
     "runtime/conversation/conversation.h": (
-        "9473baf426606287e4d4170782d66fd2782b707e96a412b8d49e5586bf839f29",
-        "1f4dfc4fb3d23d066dcf3c843326de66fa94bd18d81620f6abb956242669dcac",
+        "dab5341612fee7340c1f4bba81fd8f59bd66249f916286cec8977d93cb413e16",
+        "b40a35b4abb3ee7d9d2e495fbdbe12e39e2821a25e050d012e1e82ecc0a7aa21",
     ),
     "runtime/core/tasks.cc": (
-        "3970f6f747fc39e05746c3e80d4cadc315be28b01cf4911ed05aee7f40df10df",
-        "38e068714f2995b86fb57121f2261369c471e1d5040a812f2531bacd96cb080a",
+        "316e674b589d8937b3b96e4606070b9cd2b8ed3223506b704126947e2af58078",
+        "f9de78820c1820821d3e3810ff5a22676e28d25d99337a39dee1a3dbe5e71308",
     ),
     "runtime/engine/io_types.h": (
-        "99da02ec968a379099ca86e25ba5a0f91df820de1b58d9315c4c1215ac9474b3",
-        "2c7c79d5a0f8d6de47fb8c3220de3b8b37230f9c49f8f4772f93dfa3b79f2a89",
+        "8e0134a86094804dd2ecf842f3096a60fade51cfbbf5e1e05b4a563f44d49abb",
+        "0144ba328c2cb1ca364d6555940e961c3b654ffea2b7361dbd9f7277abfbfa64",
     ),
 }
 

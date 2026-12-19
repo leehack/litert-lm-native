@@ -65,16 +65,10 @@ class PackageMacosRuntimeTest(unittest.TestCase):
                 "required_c_api_symbols",
                 return_value=[],
             ):
-                with patch.object(
-                    package_macos_runtime,
-                    "REQUIRED_PROVIDER_SYMBOLS",
-                    [],
-                ):
-                    with self.assertRaisesRegex(RuntimeError, "macOS symbols"):
-                        package_macos_runtime.validate_upstream_symbols(
-                            framework,
-                            "v0.14.0",
-                        )
+                with self.assertRaisesRegex(RuntimeError, "macOS symbols"):
+                    package_macos_runtime.validate_upstream_symbols(framework, "v0.21.0")
+                framework.write_bytes(b"\x00".join(package_macos_runtime.MACOS_GPU_SYMBOLS))
+                package_macos_runtime.validate_upstream_symbols(framework, "v0.21.0")
 
     def test_pinned_official_archive_rejects_checksum_drift(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

@@ -171,11 +171,8 @@ class MacOsRuntimeValidationTest(unittest.TestCase):
 class MacOsArm64OnlyPackagingTest(unittest.TestCase):
     def stage_runtime(self, bin_dir: Path) -> None:
         target = bin_dir / "macos/arm64"
-        provider = compile_dylib(
-            target / "libGemmaModelConstraintProvider.dylib", PROVIDER_DEFINITION, "arm64"
-        )
         core = compile_dylib(
-            target / "libLiteRtLm.dylib", PROVIDER_REFERENCE, "arm64", extra=[str(provider)]
+            target / "libLiteRtLm.dylib", "int runtime(void) { return 0; }", "arm64"
         )
         compile_dylib(
             target / "libCLiteRTLM_mac.dylib", "", "arm64",
@@ -186,7 +183,7 @@ class MacOsArm64OnlyPackagingTest(unittest.TestCase):
         with patch.object(packager, "BIN_DIR", root / "bin"), \
              patch.object(packager, "WORK_DIR", root / "work"), \
              patch.object(packager, "DIST_DIR", root / "dist"):
-            return packager.package_all("v0.18.0-1", clean=True, compatibility_tag="v0.18.0")
+            return packager.package_all("v0.21.0", clean=True, compatibility_tag="v0.21.0")
 
     def test_primary_and_compatibility_xcframeworks_are_arm64_only(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -197,9 +194,8 @@ class MacOsArm64OnlyPackagingTest(unittest.TestCase):
             self.assertEqual(
                 names,
                 [
-                    "litert-lm-native-apple-CLiteRTLMMac-xcframework-v0.18.0-1.zip",
-                    "litert-lm-native-apple-GemmaModelConstraintProvider-xcframework-v0.18.0-1.zip",
-                    "litert-lm-native-apple-LiteRtLm-xcframework-v0.18.0-1.zip",
+                    "litert-lm-native-apple-CLiteRTLMMac-xcframework-v0.21.0.zip",
+                    "litert-lm-native-apple-LiteRtLm-xcframework-v0.21.0.zip",
                 ],
             )
             for archive in archives:
@@ -212,6 +208,18 @@ class MacOsArm64OnlyPackagingTest(unittest.TestCase):
                     archive.name,
                 )
             self.assertEqual(policy.validate_macos_archives(root / "dist"), [])
+
+    def test_v021_rejects_a_retired_macos_provider_before_packaging(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "bin/macos/arm64"
+            target.mkdir(parents=True)
+            (target / "libGemmaModelConstraintProvider.dylib").write_bytes(b"stale")
+            with patch.object(packager, "BIN_DIR", root / "bin"), \
+                 patch.object(packager, "DIST_DIR", root / "dist"):
+                with self.assertRaisesRegex(RuntimeError, "Unexpected Gemma.*Provider"):
+                    packager.package_all("v0.21.0", clean=True, compatibility_tag="v0.21.0")
+            self.assertFalse((root / "dist").exists())
 
     def test_stale_x64_runtime_directory_stops_packaging(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -337,7 +345,7 @@ class MacOsArm64OnlyInventoryTest(unittest.TestCase):
         self.assertIn('"platform": "macos", "arch": "arm64"', workflow)
         self.assertNotIn('"platform": "macos", "arch": "x64"', workflow)
         with patch.object(sys, "argv", [
-            "build_upstream_runtime.py", "--upstream-tag", "v0.20.2",
+            "build_upstream_runtime.py", "--upstream-tag", "v0.21.0",
             "--platform", "macos", "--arch", "x64",
         ]):
             with self.assertRaisesRegex(SystemExit, "macos/x64: macOS runtimes are published for arm64 only"):

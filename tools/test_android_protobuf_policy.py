@@ -150,7 +150,7 @@ class AndroidProtobufLinkerTest(unittest.TestCase):
 
     def compile(self, directory, arch, *, private=True, global_flag=True, missing=None, alignment=16384, dependency=None):
         directory.mkdir(parents=True, exist_ok=True)
-        required = {symbol.decode() for symbol in required_c_api_symbols('v0.20.0') + required_bridge_symbols('v0.20.0')}
+        required = {symbol.decode() for symbol in required_c_api_symbols('v0.21.0') + required_bridge_symbols('v0.21.0')}
         public = required | set(android_static_gpu_sampler_symbols('v0.19.0')) | {'LiteRtAcceleratorImpl'}
         self.assertFalse(any('protobuf' in symbol for symbol in public))
         source = directory / 'fixture.cc'
@@ -208,8 +208,8 @@ namespace unrelated { int cpp_plugin_helper() { return 17; } }
             old = self.compile(root / 'old', 'arm64', private=False)
             private = self.compile(root / 'private', 'arm64')
             for source_root in (True, False):
-                for tag, output, rejected in (('v0.20.2', old, True),
-                                              ('v0.20.2', private, False)):
+                for tag, output, rejected in (('v0.21.0', old, True),
+                                              ('v0.21.0', private, False)):
                     with self.subTest(source_root=source_root, tag=tag, rejected=rejected):
                         args = ['build_upstream_runtime.py', '--upstream-tag', tag,
                                 '--platform', 'android', '--arch', 'arm64']

@@ -27,7 +27,6 @@ No framework tracks, contacts tracking domains, or collects data.
 | Framework | Platform | Category | Reasons |
 | --- | --- | --- | --- |
 | `LiteRtLm` | iOS | File Timestamp | `C617.1`, `3B52.1` |
-| `LiteRtLm` | iOS | System Boot Time | `35F9.1` |
 | `LiteRtLm` | macOS | File Timestamp | `C617.1`, `3B52.1` |
 | `CLiteRTLM` | iOS | none | |
 | `LiteRtMetalAccelerator` | iOS | File Timestamp | `C617.1`, `3B52.1` |
@@ -108,12 +107,13 @@ caller.
 
 ### System Boot Time: `mach_absolute_time`
 
-`LiteRtLm`, iOS slices only. The four call sites are miniaudio's `ma_timer`
+No framework declares it from LiteRT-LM v0.21.0. Through v0.20.2 the iOS
+`LiteRtLm` slices declared `35F9.1` for miniaudio's null-device `ma_timer`
 (`ma_timer_init`, `ma_device_read__null`, `ma_device_write__null`,
-`ma_device_thread__null`), which subtracts two readings to pace the null audio
-device. That is `35F9.1`, elapsed time between events inside the app. LiteRT-LM
-only decodes audio with `ma_decoder` and never opens a device, so the code is
-unreached. The macOS slice does not import `mach_absolute_time`.
+`ma_device_thread__null`), which subtracts two readings to pace a device
+LiteRT-LM never opens. The v0.21.0 binaries import neither `_mach_absolute_time`
+nor `systemUptime`, and `--audit-imports` requires the declaration to equal the
+APIs the binary references.
 
 ### User Defaults: `NSUserDefaults`
 

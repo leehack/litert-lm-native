@@ -1,5 +1,5 @@
 // Runs the patched executor's option resolution, extracted from
-// npu_resolved_settings_v0201.patch, against fake upstream types.
+// npu_resolved_settings_v021.patch, against fake upstream types.
 #include "bridge/npu_observation.h"
 #include "bridge/npu_placement.h"
 #include "c/engine_internal.h"
