@@ -2,7 +2,7 @@
 
 The tests used [PR #172](https://github.com/leehack/litert-lm-native/pull/172)
 at `5ea8c1a6168f87ff1e3c96fe2b52e6f13fa79eee` and upstream
-`a38b9962f8f24a65b23d2d870e43d7da2c8f6`. All tested runtime libraries
+`a38b9962f8f24a65b23d2d870770e43d7da2c8f6`. All tested runtime libraries
 report C API `1.2.0`.
 
 ```sh
@@ -337,7 +337,8 @@ error was `LiteRT-LM rejects C API 1.2.0 (version probe status 0)`; the
 current consumer admits 1.0.x and 1.1.x. The journal retains the consumer's v0.20.2 pin and marks the scratch
 build dirty. The signed executable comparison and device-side API probe
 establish candidate identity. Native iOS inference remains NOT_RUN and needs a
-signed XCTest bundle from the llamadart lane I revision that admits C API 1.2.
+signed XCTest bundle from the [llamadart admission lane](https://github.com/leehack/litert-lm-native/issues/171#issuecomment-7841718697)
+that admits C API 1.2.
 [DDP XCTest receipts](https://console.cloud.google.com/storage/browser/llamadart-cuda-qa-20260916-devicerun/automation/sessions/session-d80626b2-ef84-4cb9-a426-185e0d8a35a5/).
 
 ## Teardown
