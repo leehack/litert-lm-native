@@ -358,6 +358,27 @@ engine creation, which returned `UNKNOWN (2)` with
 All 15 errors reported the same engine-creation failure. No generation
 completed. [Device Run journal, XCTest XML and system log](https://console.cloud.google.com/storage/browser/ios0210-kiqmopde-llamadart-ddp/automation/sessions/session-68bfafbb-ded6-4ed9-9067-a24e3169517c/).
 
+### Matched GPU baseline and CPU control
+
+**REGRESSION** in GPU engine creation for this profile. Both controls used
+the same DDP `iphone18pro-27-2` target, Xcode 27.2 and verified Qwen3-0.6B
+bytes as the failing v0.21.0 GPU run. The signed builds used clean llamadart
+checkouts, Flutter 3.47.1 and their pinned release XCFrameworks.
+
+| Control | llamadart | Case result | `tests.zip` SHA-256 | Receipts |
+| --- | --- | --- | --- | --- |
+| v0.20.2 `chat-litert-gpu` | `b2e942456a027fcf0adc3f63618b685e51899663` | 17 PASS, 0 FAIL, 0 ERROR, 0 NOT_RUN | `35fb30413ce4da1b20d524b8fe130a4846958b31d80de2f079fe3d7344943a39` | [DDP GPU baseline](https://console.cloud.google.com/storage/browser/ios0210-wwp9e137-baseline-llamadart-ddp/automation/sessions/session-e771b369-dd5f-4b60-b86b-b0994d82eb41/) |
+| v0.21.0 `chat-litert-cpu` | `2685ad91cb890597378d95738d27a36f6848cbc3` | 17 PASS, 0 FAIL, 0 ERROR, 0 NOT_RUN | `aea1c2f83068559a667343f21cb4d367f87e5f4531bd26b0451165ea76588f14` | [DDP CPU control](https://console.cloud.google.com/storage/browser/ios0210-wwp9e137-cpu-llamadart-ddp/automation/sessions/session-5f08afa1-f624-48c3-a570-85e7aea7a747/) |
+
+The baseline passed with explicit GPU selection. The harness leaves iOS GPU
+placement unverified. Earlier v0.20.1 GPU functional passes used Qwen3.5 on
+iPhone 16 Pro, 17 Pro and SE (3rd generation). [Earlier llamadart device evidence](https://github.com/leehack/llamadart/blob/2685ad91cb890597378d95738d27a36f6848cbc3/website/docs/platforms/known-platform-issues.md#L38-L51).
+
+Upstream v0.21.0 lists GPU memory and initialization changes. The older iOS
+delegate failure in #4055 used a different dynamic INT4 export and was
+reported fixed in v0.19.0. The change that caused this regression is unknown.
+[v0.21.0 release notes](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.21.0), [upstream #4055](https://github.com/google-ai-edge/LiteRT-LM/issues/4055).
+
 ## Teardown
 
 The two GCE instances were deleted with `--delete-disks=all` and the temporary
@@ -370,5 +391,5 @@ The follow-up removed the replacement ext4 VM and boot disk and deleted
 `lane171e-ab-ssh`. The project inventory again found no lane instances,
 disks, firewall rules or addresses. The iOS `tests.zip` and model generations
 were deleted. Device Run reached a terminal result and retained the receipts.
-The published v0.21.0 rerun also removed both staged input generations and
-retained its Device Run receipts.
+The published v0.21.0 rerun and both controls removed their staged input
+generations and retained their Device Run receipts.

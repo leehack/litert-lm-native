@@ -115,7 +115,7 @@ provider-free source runtimes.
 | macOS GPU warm reload ([#161](https://github.com/leehack/litert-lm-native/issues/161)) | PRE-EXISTING. The candidate and all three v0.20.2 repetitions restored 2/12 programs, logged ten `DATA_LOSS` rebuilds, and grew the program cache by about 530 MB. |
 | DDP Pixel 9 Pro and Galaxy S24 OpenCL | PASS. Qwen3-0.6B and Gemma 4 E2B each returned `4` twice on both named devices. The runtime recorded Mali-G715 and Adreno 750 hardware OpenCL. |
 | DDP Pixel 11 Pro Tensor G6 NPU | PASS. Native admission and completed primary-model dispatch both succeeded, and Gemma 4 E2B returned `4`. |
-| DDP iPhone 18 Pro native inference | FAIL. With published v0.21.0 and clean llamadart `2685ad91c`, GPU engine creation returned `UNKNOWN (2): Failed to modify graph with delegate`. The journal recorded 1 PASS, 15 ERROR and 1 NOT_RUN. [XCTest provenance and receipts](v0210_device_evidence.md#published-v0210-rerun). |
+| DDP iPhone 18 Pro native inference | GPU REGRESSION. v0.21.0 GPU engine creation failed (`UNKNOWN (2): Failed to modify graph with delegate`, 1 PASS, 15 ERROR, 1 NOT_RUN). The matched v0.20.2 GPU baseline and v0.21.0 CPU control each passed 17/17 cases. [XCTest provenance and receipts](v0210_device_evidence.md#matched-gpu-baseline-and-cpu-control). |
 | MedGemma 2 E4B | Deferred to [#141](https://github.com/leehack/litert-lm-native/issues/141) |
 
 See the [hardware receipts](v0210_device_evidence.md) for inputs, commands and
