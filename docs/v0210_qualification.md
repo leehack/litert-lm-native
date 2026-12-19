@@ -8,9 +8,6 @@ sync options this repository never required. Tracked in
 [#171](https://github.com/leehack/litert-lm-native/issues/171) (executes
 [#140](https://github.com/leehack/litert-lm-native/issues/140)).
 
-Hardware evidence is not part of this record yet. Every hardware row below is
-`NOT_RUN` until its run lands.
-
 | Build dependency | v0.20.2 | v0.21.0 |
 | --- | --- | --- |
 | LiteRT | `28e1e805d5abc7ecd1951f8cf0fbde739cd6f709` | `e12b78b3e474e4e6f35cb9d15258d3f4b6d9c765` |
@@ -108,12 +105,23 @@ provider-free source runtimes.
 | Tooling unit tests | See the pull request |
 | Eight-target PR qualification | See the pull request |
 | Real-model CPU and ASR smokes (Linux x64, Windows x64, macOS arm64) | See the pull request |
-| M4 Max Gemma 4 E2B chat, usage and finish-reason smokes, GPU and CPU | NOT_RUN |
-| M4 Max YNNPACK A/B (the build follows the upstream default until measured) | NOT_RUN |
-| GCE ext4 Linux XNNPACK cache-delete stall | NOT_RUN |
-| GCE Windows L4 D3D12 and ML Drift mapping | NOT_RUN |
-| DDP Android Pixel and S24 OpenCL, Tensor G6, NPU | NOT_RUN |
+| M4 Max Gemma 4 E2B chat, usage and finish reason, CPU and GPU | PASS on CPU and GPU. The assembled PR candidate includes the Dawn dylib required for GPU initialization. |
+| M4 Max YNNPACK A/B | **NOT_RUN (blocking)**. The pinned Qwen3-0.6B fixture uses XNNPACK in auto mode. The explicit-on diagnostic reached YNNPACK, confirming the fixture would compare two XNNPACK paths under the requested default/compile-disabled pair. |
+| GCE ext4 Linux XNNPACK cold delete | PASS. Immediate engine deletion took 119, 277 and 227 ms with fresh caches, below 500 ms in all three trials. |
+| GCE ext4 Linux XNNPACK stale rebuild ([#116](https://github.com/leehack/litert-lm-native/issues/116)) | FAIL for teardown latency. All three stale headers were repaired, but immediate delete took 247, 2,399 and 2,967 ms. |
+| GCE Windows L4 D3D12 and ML Drift mapping | PASS. Qwen3-0.6B and Gemma 4 E2B returned `4` cold and warm, with 2/2 and 4/4 warm program restores and zero mapping access errors. |
+| macOS GPU warm reload ([#161](https://github.com/leehack/litert-lm-native/issues/161)) | FAIL. Qwen3.5-0.8B int8 restored 2/12 programs. Ten `DATA_LOSS` rebuilds grew the program cache by 530,222,648 bytes. |
+| DDP Pixel 9 Pro and Galaxy S24 OpenCL | PASS. Qwen3-0.6B and Gemma 4 E2B each returned `4` twice on both named devices. The runtime recorded Mali-G715 and Adreno 750 hardware OpenCL. |
+| DDP Pixel 11 Pro Tensor G6 NPU | PASS. Native admission and completed primary-model dispatch both succeeded, and Gemma 4 E2B returned `4`. |
+| Physical iOS | NOT_RUN. DDP lists physical iPhones. The PR hardware matrix supplies no iOS scenario or candidate XCTest bundle. |
 | MedGemma 2 E4B | Deferred to [#141](https://github.com/leehack/litert-lm-native/issues/141) |
+
+See the [hardware receipts](v0210_device_evidence.md) for inputs, commands and
+measurements. For [#19](https://github.com/leehack/litert-lm-native/issues/19),
+the fresh-cache carry still covers the Linux cold-delete path. [#116](https://github.com/leehack/litert-lm-native/issues/116)
+still tracks stale rebuilds and its other open checks. [#161](https://github.com/leehack/litert-lm-native/issues/161)
+still reproduces. The Android Dawn rollback retirement test requires a build
+without the rollback.
 
 Windows ARM64, Apple CoreAI NPU, Qwen4 and EmbeddingGemma-biomed are out of
 scope for this baseline.
