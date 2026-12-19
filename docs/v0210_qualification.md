@@ -108,6 +108,7 @@ provider-free source runtimes.
 | --- | --- |
 | Tooling unit tests | See the pull request |
 | Eight-target PR qualification | See the pull request |
+| v0.21.0-1 CI candidate GPU qualification | 17/17 on each of three physical iPhones and macOS arm64 chat smoke passed. [Device and release receipts](v0210_device_evidence.md#ci-built-v0210-1-gpu-qualification). |
 | Real-model CPU and ASR smokes (Linux x64, Windows x64, macOS arm64) | See the pull request |
 | M4 Max Gemma 4 E2B chat, usage and finish reason, CPU and GPU | PASS on CPU and GPU. The assembled PR candidate includes the Dawn dylib required for GPU initialization. |
 | M4 Max YNNPACK A/B | PASS. Qwen3-0.6B dynamic INT4 selected YNNPACK in auto mode. All 5/5 paired trials returned byte-identical output. Median decode was 162.56 tok/s in auto mode and 81.74 tok/s with YNNPACK compiled out. |

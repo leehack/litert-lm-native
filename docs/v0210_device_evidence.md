@@ -399,9 +399,46 @@ The iOS case totals measure functional assertions. The test harness does not
 verify iOS GPU placement.
 
 The macOS arm64 GPU chat smoke with the local fix returned `{"answer": "4"}`.
-A local Xcode 27.3 build also passed without the patch. The v0.21.0-1
-qualification therefore requires rerunning these device checks with the
-CI-built candidate. [Qualification issue #175](https://github.com/leehack/litert-lm-native/issues/175).
+A local Xcode 27.3 build also passed without the patch, so the release gate
+used the CI-built candidate. [Qualification issue #175](https://github.com/leehack/litert-lm-native/issues/175).
+
+### CI-built v0.21.0-1 GPU qualification
+
+The candidate came from [preparation run 50511957259, attempt 2](https://github.com/leehack/litert-lm-native/actions/runs/50511957259/attempts/2),
+artifact `17329030132`, at native commit
+`872f8e2afef98a57da43ee4e78d2a77da840abea`. The signed XCTest from
+llamadart `5e643e9bb3983ad064d6d901526f42e25ddc213f` restored C API 1.2
+admission and used the candidate frameworks in a scratch worktree. The
+signed `LiteRtLm.framework` UUID and `__TEXT,__text` SHA-256 matched the
+candidate. The executable section SHA-256 was
+`78f6ed5fd2fec076ae94cd89baa492f2337c602544d7f4a81db9df1068eb4362`.
+The `tests.zip` SHA-256 was
+`f3b31071004d262753cc4c40f725e403f4a44c81e656abd7ffc56db0ed16f769`.
+
+Each physical Device Run target passed XCTest and all 17 `chat-litert-gpu`
+cases with generation, the verified Qwen3-0.6B model, and the default fp16
+text decoder. Rates are the median of three benchmark turns after warmup.
+The journal records explicit GPU selection and the runtime activation default.
+The harness grades functional assertions on iOS. The optional Mac Catalyst
+constructor probe was skipped.
+
+| Device Run target | Cases | Decode tok/s | Prefill tok/s | Receipt |
+| --- | --- | ---: | ---: | --- |
+| `iphone18pro-27-2` | 17/17 | 49.88 | 259.37 | [Device Run](https://console.cloud.google.com/storage/browser/rel0211-50511957259-llamadart-ddp/automation/sessions/session-1fb2e549-75e1-4ce7-8c31-0cb07f64ccce/) |
+| `iphone17pro-26-5` | 17/17 | 32.75 | 179.34 | [Device Run](https://console.cloud.google.com/storage/browser/rel0211-50511957259-llamadart-ddp/automation/sessions/session-2918d091-6bb1-48df-b786-ac3a1e89ec58/) |
+| `iphone16pro-18-3` | 17/17 | 24.11 | 81.97 | [Device Run](https://console.cloud.google.com/storage/browser/rel0211-50511957259-llamadart-ddp/automation/sessions/session-9c188e30-4b18-40d3-827f-abfecfba635b/) |
+
+The macOS arm64 candidate GPU smoke returned `{"answer": "4"}` on Apple M4
+Max using the same model. The loaded runtime SHA-256 was
+`4be9768959d8103132b0547c688f6d1981361ac327ff569606ab27c045686256`.
+The two staged Device Run input generations were deleted and the results
+retained.
+
+[Publication run 50536566853](https://github.com/leehack/litert-lm-native/actions/runs/50536566853)
+promoted the same candidate. Readback verified all 17 release assets, 58
+records across 15 carry IDs, and manifest SHA-256
+`b51d83765273f23c0beb53649f0f94bebba1f7fab2086cb3a02c70816158f4c7`.
+[Published v0.21.0-1](https://github.com/leehack/litert-lm-native/releases/tag/v0.21.0-1).
 
 ## Teardown
 
