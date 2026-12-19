@@ -106,14 +106,14 @@ provider-free source runtimes.
 | Eight-target PR qualification | See the pull request |
 | Real-model CPU and ASR smokes (Linux x64, Windows x64, macOS arm64) | See the pull request |
 | M4 Max Gemma 4 E2B chat, usage and finish reason, CPU and GPU | PASS on CPU and GPU. The assembled PR candidate includes the Dawn dylib required for GPU initialization. |
-| M4 Max YNNPACK A/B | **NOT_RUN (blocking)**. The pinned Qwen3-0.6B fixture uses XNNPACK in auto mode. The explicit-on diagnostic reached YNNPACK, confirming the fixture would compare two XNNPACK paths under the requested default/compile-disabled pair. |
+| M4 Max YNNPACK A/B | PASS. Qwen3-0.6B dynamic INT4 selected YNNPACK in auto mode. Five fresh processes per arm returned byte-identical output. Auto delivered 162.56 median decode tok/s versus 81.74 with YNNPACK compiled out. |
 | GCE ext4 Linux XNNPACK cold delete | PASS. Immediate engine deletion took 119, 277 and 227 ms with fresh caches, below 500 ms in all three trials. |
-| GCE ext4 Linux XNNPACK stale rebuild ([#116](https://github.com/leehack/litert-lm-native/issues/116)) | FAIL for teardown latency. All three stale headers were repaired, but immediate delete took 247, 2,399 and 2,967 ms. |
+| GCE ext4 Linux XNNPACK stale rebuild ([#116](https://github.com/leehack/litert-lm-native/issues/116)) | FAIL for teardown latency, pre-existing. A matched ext4 rerun measured 3.65–4.74 s on v0.20.2 and 3.71–3.74 s on v0.21.0. |
 | GCE Windows L4 D3D12 and ML Drift mapping | PASS. Qwen3-0.6B and Gemma 4 E2B returned `4` cold and warm, with 2/2 and 4/4 warm program restores and zero mapping access errors. |
-| macOS GPU warm reload ([#161](https://github.com/leehack/litert-lm-native/issues/161)) | FAIL. Qwen3.5-0.8B int8 restored 2/12 programs. Ten `DATA_LOSS` rebuilds grew the program cache by 530,222,648 bytes. |
+| macOS GPU warm reload ([#161](https://github.com/leehack/litert-lm-native/issues/161)) | FAIL, pre-existing. The candidate and all three v0.20.2 repetitions restored 2/12 programs, logged ten `DATA_LOSS` rebuilds, and grew the program cache by about 530 MB. |
 | DDP Pixel 9 Pro and Galaxy S24 OpenCL | PASS. Qwen3-0.6B and Gemma 4 E2B each returned `4` twice on both named devices. The runtime recorded Mali-G715 and Adreno 750 hardware OpenCL. |
 | DDP Pixel 11 Pro Tensor G6 NPU | PASS. Native admission and completed primary-model dispatch both succeeded, and Gemma 4 E2B returned `4`. |
-| Physical iOS | NOT_RUN. DDP lists physical iPhones. The PR hardware matrix supplies no iOS scenario or candidate XCTest bundle. |
+| DDP iPhone 18 Pro XCTest | FAIL at consumer admission. The device loaded C API 1.2.0, which current llamadart rejects before engine creation. Native iOS inference remains NOT_RUN. |
 | MedGemma 2 E4B | Deferred to [#141](https://github.com/leehack/litert-lm-native/issues/141) |
 
 See the [hardware receipts](v0210_device_evidence.md) for inputs, commands and
