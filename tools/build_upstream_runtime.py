@@ -88,6 +88,8 @@ from windows_dxc import stage_windows_dxc
 from windows_ml_drift_patch import (
     ML_DRIFT_ARCHIVE_SHA256,
     ML_DRIFT_REF,
+    declare_patched_ml_drift,
+    verify_ml_drift_postimages,
     verify_windows_ml_drift_workspace,
 )
 import windows_runtime
@@ -453,6 +455,7 @@ def patch_upstream_workspace(
         elif patch_args != [strip_level] or patches != [selected]:
             raise RuntimeError("Unexpected LiteRT patch list or strip level; requalify")
         text = text[:archive.start(1)] + updated + text[archive.end(1):]
+        text = declare_patched_ml_drift(text)
     if patch_xnnpack_pf32_sme2:
         text = declare_patched_xnnpack(text)
         text = declare_shell_aware_tensorflow(text)
@@ -624,6 +627,10 @@ def build_runtime(
         run([*startup, "build", *options, bazel_target], source_root)
     verify_xnnpack_postimages(source_root)
     verify_litert_carry_postimages(source_root, npu=platform == "android")
+    if platform in ML_DRIFT_VERIFIED_PLATFORMS:
+        repository = (source_root / "bazel-out").resolve().parents[2] / "external" / "ml_drift"
+        verify_ml_drift_postimages(repository)
+        print("Verified ML Drift carry postimages", flush=True)
 
     if "output" in target:
         output = source_root / target["output"]

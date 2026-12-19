@@ -1,0 +1,39 @@
+diff --git a/ml_drift/common/task/weights_layout.h b/ml_drift/common/task/weights_layout.h
+index c3782f31..8bab9540 100644
+--- a/ml_drift/common/task/weights_layout.h
++++ b/ml_drift/common/task/weights_layout.h
+@@ -41,10 +41,10 @@ enum class WeightsLayout {
+ };
+ 
+ struct WeightsDescription {
+-  DataType type;
+-  WeightsLayout layout;
++  DataType type = DataType::kUnknown;
++  WeightsLayout layout = WeightsLayout::kUnknown;
+   // applicable with layouts that have OGroup.
+-  int output_group_size;  // OGroup size
++  int output_group_size = 0;  // OGroup size
+   std::vector<int> spatial_remap;  // optional, applicable with CustomGroups.
+   // applicable with CustomGroups layout.
+   std::vector<std::pair<Axis, int>> group_sizes;
+diff --git a/ml_drift/common/task/weights_layout_test.cc b/ml_drift/common/task/weights_layout_test.cc
+index 086acc99..de97c17f 100644
+--- a/ml_drift/common/task/weights_layout_test.cc
++++ b/ml_drift/common/task/weights_layout_test.cc
+@@ -41,6 +41,16 @@ WeightsDescription CreateWeightsDescription(bool is_i4o4,
+   return desc;
+ }
+ 
++TEST(WeightsLayoutTest, DefaultInitialized) {
++  WeightsDescription desc;
++  EXPECT_EQ(desc.type, DataType::kUnknown);
++  EXPECT_EQ(desc.layout, WeightsLayout::kUnknown);
++  EXPECT_EQ(desc.output_group_size, 0);
++  EXPECT_EQ(desc.GetOutputGroupSize(), 1);
++  EXPECT_FALSE(desc.IsI4O4());
++  EXPECT_FALSE(desc.IsO4I4());
++}
++
+ TEST(WeightsLayoutTest, IsOIOI4O4) {
+   WeightsDescription desc;
+   desc.layout = WeightsLayout::kCustomGroups;

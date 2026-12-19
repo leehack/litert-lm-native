@@ -1,6 +1,6 @@
 # LiteRT-LM v0.18.0 carried-fix audit
 
-This is a historical record. The pre-v0.20.0 patch files and build commands
+The v0.18.0 audit below is historical. The pre-v0.20.0 patch files and build commands
 below belong to their native release refs.
 
 For later baselines, see [v0.19 qualification](v019_qualification.md) and
@@ -394,3 +394,20 @@ tracks the remaining packaged qualifier. Retire the formatting part only after
 a tagged upstream equivalent preserves explicit overrides, literal strings and
 controlled overdeep-input errors,
 passes the model-free controls, and passes the unchanged packaged-model qualifier.
+
+
+## v0.21.0-1 ML Drift weights-description initialization
+
+ML Drift `22c0ba79` leaves `WeightsDescription` fields uninitialized when the
+Apple wave-matrix external-weight convolution is constructed from attributes.
+On Apple10 GPUs running iOS 26.2 or newer, the fp16 attention path can read a
+stale layout and generate a `weights_scale` read without binding that object.
+[ML Drift `f28d46ad`](https://github.com/google-ai-edge/ml-drift/commit/f28d46ad9b68abaac3bfed4698d2ffed26d8a129)
+initializes `type` and `layout` to their unknown values and
+`output_group_size` to zero.
+
+The WORKSPACE applies the upstream header and test changes with `-p1`.
+Windows, macOS and iOS builds verify the patched files in Bazel's external
+repository. The manifest records both pre/postimage pairs. Retire the carry
+when an upstream LiteRT-LM tag pins ML Drift containing `f28d46ad`.
+See the [physical-device evidence](v0210_device_evidence.md#apple10-fp16-weights-description-fix).

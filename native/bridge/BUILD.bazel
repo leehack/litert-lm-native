@@ -82,6 +82,7 @@ exports_files([
     "litert_windows_anonymous_mmap_v0201.patch",
     "litert_windows_mmap_handle_v0201.patch",
     "litert_xnnpack_fresh_cache_v020.patch",
+    "ml_drift_weights_description_init_v021.patch",
     "xnnpack_pf32_sme2.patch",
     "xnnpack_pqs8_qc4w_sme2.patch",
 ])

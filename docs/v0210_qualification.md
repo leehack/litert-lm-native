@@ -19,8 +19,10 @@ model-sync setters listed below. Tracked in
 - Upstream deleted `third_party/litert/litert.patch` and its ML Drift patches.
   The WORKSPACE patcher now inserts the LiteRT carry list into upstream's own
   declaration and appends the XNNPACK owner patches to upstream's XNNPACK
-  declaration. Windows and Apple builds only verify the ML Drift archive digest.
-  The vendored `metal_buffer_limits.patch` fixture is removed.
+  declaration. The pinned ML Drift archive includes the Metal buffer-limit fix,
+  so the vendored `metal_buffer_limits.patch` fixture was removed. The v0.21.0-1
+  source build adds the audited ML Drift weights-description carry and verifies
+  both patched files on Windows and Apple builds.
 - Upstream deleted the FST constraint provider (`enable_fst_constraints`,
   `LITERT_LM_FST_CONSTRAINTS_DISABLED`, `libGemmaModelConstraintProvider.*`).
   The iOS and macOS policies, prebuilts, XCFrameworks and manifest no longer
@@ -67,11 +69,10 @@ types as before.
 
 ## Carry inventory
 
-The active baseline has 56 records across 14 carry IDs, the same shape as
-`v0.20.2`. `tools/fixtures/source_patches_v0202.json` freezes that terminal
-inventory; the `v0.20.0-2` (44 records) and `v0.20.1-5` (57 records) snapshots
-stay as they were. Validate an earlier release at the native commit its
-manifest records. See the [release protocol](release_protocol.md).
+The v0.21.0-1 source baseline has 58 records across 15 carry IDs. The
+published v0.21.0 has 56 records across 14 carry IDs. Validate its inventory
+at the native commit its manifest records, as specified in the
+[release protocol](release_protocol.md).
 
 | Carry | Disposition |
 | --- | --- |
@@ -79,6 +80,7 @@ manifest records. See the [release protocol](release_protocol.md).
 | `android-automatic-gpu`, `litert-xnnpack-fresh-cache` | Rebased; patch files keep their `_v020` names |
 | `npu-placement-observation` (LiteRT half), `android-qwen3-gpu-safety`, `huggingface-token-bytes`, `xnnpack-pf32-sme2`, `xnnpack-pqs8-qc4w-sme2` | Source identities re-recorded against the new LiteRT, XNNPACK and LiteRT-LM revisions |
 | `asr-untimed-overlap`, `litert-opencl-device-record`, `litert-windows-anonymous-mmap`, `litert-windows-mmap-handle` | Unchanged preimages and postimages |
+| `ml-drift-weights-description-init` | Carries the upstream initialization fix against ML Drift `22c0ba79` |
 
 `runtime/executor/BUILD` takes three carries in order: `android-automatic-gpu`,
 then `npu-placement-observation`, then `npu-resolved-settings`; each preimage is
@@ -131,7 +133,7 @@ scope for this baseline.
 ## Workaround inventory
 
 This is the [#19](https://github.com/leehack/litert-lm-native/issues/19)
-inventory for v0.21.0. The 14 active source carry IDs are recorded in
+inventory for the v0.21.0-1 source baseline. The 15 active source carry IDs are recorded in
 `upstream.sourcePatches`. The Dawn rollback and ASR bridge have their own
 manifest fields.
 
@@ -153,3 +155,4 @@ manifest fields.
 | Linux XNNPACK fresh cache ([#116](https://github.com/leehack/litert-lm-native/issues/116)) | `litert-xnnpack-fresh-cache` | See the [Linux cache-delete stall record](v0201_qualification.md#linux-xnnpack-cache-delete-stall) | A tagged LiteRT avoids the zero-length truncate on fresh caches or publishes caches atomically, and a cold Linux ext4 delete takes under 500 ms. |
 | Windows ML Drift anonymous file mapping ([#154](https://github.com/leehack/litert-lm-native/issues/154)) | `litert-windows-anonymous-mmap` | [LiteRT#12852](https://github.com/google-ai-edge/LiteRT/issues/12852) open | A tagged LiteRT passes `nullptr` to `CreateFileMappingA` in `MMapHandle::Map`. |
 | Windows ML Drift MMapHandle swap and leak ([#159](https://github.com/leehack/litert-lm-native/issues/159)) | `litert-windows-mmap-handle` | Tracked in the owner repository | A tagged LiteRT swaps `file_mapping_` with the view, closes it when the view is null, and passes the Windows MMapHandle qualifier. |
+| Apple10 fp16 GPU engine creation ([#175](https://github.com/leehack/litert-lm-native/issues/175)) | `ml-drift-weights-description-init` | Fixed upstream in [ML Drift `f28d46ad`](https://github.com/google-ai-edge/ml-drift/commit/f28d46ad9b68abaac3bfed4698d2ffed26d8a129) | An upstream LiteRT-LM tag pins ML Drift containing the fix. |

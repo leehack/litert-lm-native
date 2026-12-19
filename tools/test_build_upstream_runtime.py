@@ -17,6 +17,7 @@ from unittest.mock import DEFAULT, MagicMock, patch
 import build_upstream_runtime
 import package_upstream_prebuilts
 import source_carry_state
+import windows_ml_drift_patch
 from asr_overlap_patch import source_patch_manifest
 from bazel_repository_provenance import HTTP_ARCHIVE, UPSTREAM_REGISTRY
 from litert_lm_symbols import ANDROID_OPENCL_SAMPLER_SYMBOLS, ANDROID_WEBGPU_SAMPLER_SYMBOLS
@@ -24,9 +25,14 @@ from litert_source_pins import (
     LITERT_ARCHIVE_SHA256,
     LITERT_REF,
 )
+from source_patch_utils import apply_source_patch
 from test_runtime_dependency_utils import write_elf_with_exports
 from test_source_carry_state import APPLIERS, PLATFORMS, TAG, write_digest_tree
-from upstream_workspace_fixture import UPSTREAM_WORKSPACE
+from upstream_workspace_fixture import (
+    ML_DRIFT_PATCH_DECLARATION,
+    ML_DRIFT_SHA_LINE,
+    UPSTREAM_WORKSPACE,
+)
 from windows_ml_drift_patch import ML_DRIFT_ARCHIVE_SHA256, ML_DRIFT_REF
 from xnnpack_pf32_sme2_patch import XNNPACK_COMMIT, XNNPACK_SHA256, verify_patched_xnnpack_archive
 
@@ -279,22 +285,25 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             workspace.write_text(original, encoding="utf-8")
             build_upstream_runtime.patch_upstream_workspace(
                 root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True)
+            prepared = workspace.read_text(encoding="utf-8")
             build_upstream_runtime.patch_upstream_workspace(
                 root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True)
             text = workspace.read_text(encoding="utf-8")
+            self.assertEqual(text, prepared)
+            self.assertEqual(text.count(ML_DRIFT_PATCH_DECLARATION + ML_DRIFT_SHA_LINE), 1)
             self.assertEqual(text, patched_workspace())
             self.assertEqual(text.count('name = "litert"'), 1)
             self.assertEqual(text.count('name = "XNNPACK"'), 1)
             self.assertIn(f"    patches = [{base_patches}],\n    sha256 = LITERT_SHA256,", text)
             self.assertEqual(text.count('    patch_args = ["-p1"],\n    patches = [\n'), 1)
-            self.assertEqual(text.count('    patch_args = ["-p1"],\n    patches = ["@//bridge:'), 1)
+            self.assertEqual(text.count('    patch_args = ["-p1"],\n    patches = ["@//bridge:'), 2)
             self.assertIn("    patch_cmds = [", text)
             for _ in range(2):
                 build_upstream_runtime.patch_upstream_workspace(
                     root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True, patch_npu=True)
             text = workspace.read_text(encoding="utf-8")
             self.assertEqual(text, patched_workspace(npu=True))
-            self.assertEqual(text.count("    patch_args = "), 2)
+            self.assertEqual(text.count("    patch_args = "), 3)
             self.assertIn(f"    patches = [{npu_patches}],\n    sha256 = LITERT_SHA256,", text)
             self.assertNotIn("litert.patch", text)
             self.assertEqual(
@@ -738,6 +747,42 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                         build_upstream_runtime.build_runtime(root, platform, arch, TAG, None)
                     verify_carries.assert_not_called()
                     self.assertEqual((root / "WORKSPACE").read_text(encoding="utf-8"), workspace)
+
+    def test_ml_drift_build_verifies_materialized_postimages(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mldfix-") as temp, patch.multiple(
+            build_upstream_runtime,
+            source_carries_prepared=MagicMock(return_value=True),
+            materialize_git_lfs_libraries=MagicMock(return_value=0),
+            bazel_command=MagicMock(return_value=["bazel"]),
+            prepare_bridge_package=MagicMock(return_value=[]),
+            fetch_audited_archives=DEFAULT,
+            verify_xnnpack_postimages=DEFAULT,
+            verify_litert_carry_postimages=DEFAULT,
+            run=DEFAULT,
+        ) as calls:
+            output_base = Path(temp) / "output_base"
+            exec_root = output_base / "execroot" / "litert_lm"
+            (exec_root / "bazel-out").mkdir(parents=True)
+            root = Path(temp) / "source"
+            root.mkdir()
+            (root / "WORKSPACE").write_text(patched_workspace(), encoding="utf-8")
+            (root / "bazel-out").symlink_to(exec_root / "bazel-out", target_is_directory=True)
+            repository = output_base / "external" / "ml_drift"
+            stock = os.environ.get("ML_DRIFT_CARRY_SOURCE")
+            if stock:
+                for name in windows_ml_drift_patch.SOURCES:
+                    target = repository / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(Path(stock) / name, target)
+                patch_file = Path(__file__).resolve().parents[1] / windows_ml_drift_patch.PATCH_PATH
+                apply_source_patch(repository, patch_file)
+                expected = "Expected build output missing"
+            else:
+                expected = "ML Drift carry postimage mismatch for ml_drift/common/task/weights_layout.h"
+            for platform, arch in (("windows", "x64"), ("macos", "arm64"), ("ios", "arm64")):
+                with self.subTest(platform=platform), self.assertRaisesRegex(RuntimeError, expected):
+                    build_upstream_runtime.build_runtime(root, platform, arch, TAG, "4")
+                self.assertIn("build", calls["run"].call_args.args[0])
 
     def test_litert_carry_postimages_fail_on_drift_or_missing_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
