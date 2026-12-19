@@ -64,11 +64,65 @@ delegation records at four threads and context 1,024.
 
 The probe used `litert_lm_engine_settings_set_enable_ynnpack` only for the
 explicit arms. All three emitted empty visible text at the 128-token cap for
-`Count upward from 1 to 50, separated by commas.` With this fixture, the
-requested `--define=litert_enable_ynnpack=false` build would compare two
-XNNPACK paths. The build and determinism/throughput gate remain pending a
-fixture with observed YNNPACK delegation under auto. The disable define is the
-fallback if that qualified comparison shows a regression.
+`Count upward from 1 to 50, separated by commas.` This fixture would compare two XNNPACK paths.
+
+The follow-up screened alternatives on the assembled v0.21.0 runtime. On
+macOS, the build must contain YNNPACK and the auto selector must see a
+non-Gemma model with `odml.scaled_dot_product_attention` or
+`odml.sdpa_transposed` and without `odml.fused_sdpa_cache_update` in the
+prefill/decode TFLite graph. The selector reads custom op codes and
+StableHLO composite names. Quantization and model-family names alone do not
+select YNNPACK. The engine resolves Gemma auto to off, and the executor
+keeps iOS auto off.
+
+| Fixture | Decoder delegation under auto | SHA-256 |
+| --- | --- | --- |
+| Qwen3-0.6B dynamic INT4 with attention composites | YNNPACK 1,921/2,091 nodes | `bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0` |
+| Qwen3.5-0.8B dynamic INT8 with attention composites | YNNPACK 1,291/1,306 nodes | `63f10ec01fcc6b8fbe36612658593ae99c2b369cada6558f6e18b28ca01824c4` |
+| Qwen3-0.6B no-thinking INT4, explicit KV | XNNPACK 1,352/1,415 nodes | `2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139` |
+| Qwen3.5-0.8B non-composite INT8 | XNNPACK 2,065/2,124 nodes | `684d4d34adf7176eb47f6026ff65c33d42584737254e5524a8d1ad62edc21b98` |
+
+The two active bundles contain `odml.sdpa_transposed`. The three
+non-active probe fixtures lack both recognized SDPA names. Actual delegation
+records determine each result.
+
+[Qwen3-0.6B dynamic INT4 artifact](https://huggingface.co/litert-community/Qwen3-0.6B/blob/8d42ab5f1db14cad987fac57aeb17d070f9e180d/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm).
+[Qwen3.5-0.8B dynamic INT8 artifact](https://huggingface.co/litert-community/Qwen3.5-0.8B/blob/3c9bcc8abb15bb26e89ed2b046b9cc800a606760/Qwen3.5-0.8B_dynamic_wi8_afp32.litertlm).
+[Qwen3-0.6B no-thinking INT4 artifact](https://huggingface.co/litert-community/Qwen3-0.6B-int4/blob/01d8620f3233a158edc2aa2c84f5d5e3fa0c02c0/qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm).
+
+The A/B selected the Qwen3-0.6B dynamic INT4 export (343,490,560 bytes).
+Auto used the assembled PR macOS runtime. The off arm used the same native
+and upstream source revisions and owner carries, built locally with Xcode
+27.3 and Bazel 7.6.1. The extra build option was
+`--define=litert_enable_ynnpack=false` on the owner
+`//bridge:libLiteRtLm.dylib` target with `--jobs=4`. The disabled dylib
+SHA-256 was
+`a3a785be451f72efd3e73f7f7f60ef4c914940981e7c39ae3cbbb3319e43796d`.
+
+The probe used context 1,024, four CPU threads, seed 1, temperature 0,
+top-k 1, disabled thinking and an output cap of 256 tokens. It asked
+`List the numbers from 1 through 60 separated by a single space. Output
+only the numbers.` One warm-up per arm established separate caches. The
+five measured runs per arm used a fresh process each time and alternated
+which arm ran first. The C API benchmark reported 33 prefill and 171 decode
+tokens per measured turn.
+
+| Trial | Auto prefill tok/s / decode tok/s / send s | Disabled prefill tok/s / decode tok/s / send s |
+| --- | ---: | ---: |
+| 1 | 213.28 / 166.76 / 1.181 | 114.00 / 81.43 / 2.390 |
+| 2 | 210.78 / 157.76 / 1.241 | 116.56 / 81.74 / 2.376 |
+| 3 | 209.24 / 156.21 / 1.253 | 109.74 / 63.89 / 2.978 |
+| 4 | 219.15 / 162.56 / 1.203 | 119.12 / 81.78 / 2.369 |
+| 5 | 218.29 / 165.85 / 1.183 | 118.90 / 83.93 / 2.316 |
+| Median | 213.28 / 162.56 / 1.203 | 116.56 / 81.74 / 2.376 |
+
+All ten measured turns returned the space-separated numbers 1 through 60
+and finish reason `stop`. Their generated text SHA-256 was
+`bb07d88f2280961af684c5760ca5ff9c42d2b7832bcf65a9c0eca3becdf5eab9`.
+Every auto log recorded YNNPACK on the decode graph. Every disabled log
+recorded XNNPACK and no YNNPACK delegation. Median engine creation took
+0.417 s with auto and 0.381 s with the disabled build. The gate passes for
+this fixture and workload.
 
 ### #161 warm GPU cache
 
@@ -116,6 +170,61 @@ generate path gives disk writes extra time before delete, so the immediate
 series defines the cold-delete verdict. The immediate series overlapped
 model staging on the VM. The separate generate series reproduced the
 stale delete stall before that staging.
+
+## Published v0.20.2 controls
+
+The [published owner release](https://github.com/leehack/litert-lm-native/releases/tag/v0.20.2)
+records native `8e479bcf8b517e2dfcdbd7d1b10869cfd0d722cd`, upstream
+`5a1cfa11ddc9c46c81a9641224ab4204c1ae8f83` and C API `1.1.0`.
+The runtime tarballs matched the pinned SHA-256 values and their individual
+library bytes matched the release's `SHA256SUMS`.
+
+| Published archive | SHA-256 |
+| --- | --- |
+| `litert-lm-native-runtime-linux-x64-v0.20.2.tar.gz` | `5f6bb8ed84b9680accf09a018b1103fd386efe72e581f74910e51585003122e7` |
+| `litert-lm-native-runtime-macos-arm64-v0.20.2.tar.gz` | `cd54985b97262abfc7fec1561097eb5f43f1dbb6b720522117c404aa0581049a` |
+
+### #116 matched Linux ext4 rerun
+
+The first VM had already been deleted. Both artifacts ran on replacement
+instance `lane171e-ext4-ab` (ID `7712307802484009659`) in `us-central1-a`,
+matching the `e2-standard-4`, Ubuntu 24.04.5, kernel 7.0.0-1021-gcp and
+30 GB `pd-balanced` boot disk. The ext4 mount again reported
+`rw,relatime,discard,errors=remount-ro,commit=30`. Both artifacts used the
+same Qwen3-0.6B file, four CPU threads and context 1,024. The immediate-delete
+protocol above was repeated three times per artifact, with isolated caches
+and alternating which artifact ran first. Model staging began after the
+timed runs.
+
+| Trial | v0.20.2 cold / warm / stale / repaired (ms) | v0.21.0 cold / warm / stale / repaired (ms) |
+| --- | ---: | ---: |
+| 1 | 61.82 / 80.11 / 3,654.32 / 79.87 | 85.39 / 104.96 / 3,736.96 / 97.83 |
+| 2 | 59.81 / 78.11 / 4,741.11 / 76.64 | 88.01 / 102.62 / 3,739.80 / 100.69 |
+| 3 | 63.83 / 77.74 / 3,718.26 / 77.60 | 88.11 / 102.81 / 3,712.54 / 103.40 |
+
+All six stale cases restored the `XNNPACK` header and 601,946,856-byte
+cache. The multi-second stall predates v0.21.0. Fresh deletion stayed below
+500 ms in all six runs.
+
+### #161 published macOS control
+
+The published macOS dylib SHA-256 is
+`621d2abe9088de1766eace53135324abf7656d72073e64ec5fde4c6f3e942aec`.
+It used the same Dawn dylib bytes as the candidate. The same M4 Max
+(`26B131`), pinned non-composite Qwen3.5-0.8B int8 export, GPU backend,
+prompt, token settings and cold/warm protocol were used for all three
+pairs, with one clean cache directory per pair.
+
+| Trial | Cold / warm create | Warm restores | Warm DATA_LOSS | Program cache growth |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 32.69 / 32.22 s | 2/12 | 10 | 529,805,080 B |
+| 2 | 32.69 / 31.96 s | 2/12 | 10 | 529,805,080 B |
+| 3 | 32.47 / 31.96 s | 2/12 | 10 | 529,805,080 B |
+| v0.21.0 candidate | 34.84 / 33.15 s | 2/12 | 10 | 530,222,648 B |
+
+All six baseline responses were byte-identical to the candidate response.
+The baseline program cache grew from 539,205,520 B to 1,069,010,600 B on
+each warm attempt. The failure and cache growth predate v0.21.0.
 
 ## GCE Windows L4
 
@@ -202,6 +311,35 @@ and explicitly pulled their stdout for output grading.
 [GPU receipts](https://console.cloud.google.com/storage/browser/llamadart-cuda-qa-20260916-devicerun/automation/sessions/session-701a5829-dc07-4e4c-81b3-620889babac5/).
 [NPU receipts](https://console.cloud.google.com/storage/browser/llamadart-cuda-qa-20260916-devicerun/automation/sessions/session-fd31c037-ebbd-4bb3-b1d9-6f51ee98bf15/).
 
+## DDP iOS XCTest
+
+Ran llamadart's maintained `chat-litert-gpu` XCTest from
+`4d5f1affaa0bc75de15c27cd65872ed5f552da3e` on physical iPhone 18 Pro
+`iphone18pro-27-2` with DDP Xcode 27.2. The scratch build used the PR
+`packaged-qwen-candidates` device and simulator framework slices and the
+owner's XCFramework module packaging routine. The signed `tests.zip`
+SHA-256 was
+`5748515e4e695484dc7a17bb31a137af9b83df8d7afa12e115b16b158beebc28`.
+The signed application and PR `LiteRtLm.framework` had equal
+`__TEXT,__text` SHA-256
+`20f4870f0ba27c7983fb434fdf96a2d4eac379e05c1023a9abe66b8c896dd4ef`.
+
+```sh
+dart run tool/testing/validation.dart build --target ios   --profile chat-litert-gpu --model "$qwen" --out "$bundle"
+gcloud --configuration=personal --project=llamadart-cuda-qa-20260916   alpha device-run sessions submit xctest --device=iphone18pro-27-2   --xcode-version=27.2 --test="$test_zip" --bucket-name="$bucket"   --other-files-to-push="$model_mapping"   --paths-to-pull=com.example.llamaDartChatExample:/Documents/validation/runs   --xctest-timeout=20m --flaky-test-attempts=1 --async
+```
+
+The model SHA-256 verified on-device in 3.19 s. The test's explicit framework
+probe logged `LANE171E_LITERT_C_API 1.2.0` and passed. The maintained
+generation case then failed at the consumer version check before engine
+creation. Results reported 1 PASS, 15 ERROR and 1 NOT_RUN. The model load
+error was `LiteRT-LM rejects C API 1.2.0 (version probe status 0)`; the
+current consumer admits 1.0.x and 1.1.x. The journal retains the consumer's v0.20.2 pin and marks the scratch
+build dirty. The signed executable comparison and device-side API probe
+establish candidate identity. Native iOS inference still needs a signed
+XCTest bundle from a llamadart revision that admits 1.2.0.
+[DDP XCTest receipts](https://console.cloud.google.com/storage/browser/llamadart-cuda-qa-20260916-devicerun/automation/sessions/session-d80626b2-ef84-4cb9-a426-185e0d8a35a5/).
+
 ## Teardown
 
 The two GCE instances were deleted with `--delete-disks=all` and the temporary
@@ -209,3 +347,8 @@ The two GCE instances were deleted with `--delete-disks=all` and the temporary
 `lane171e-` instances, disks, firewall rules and addresses. All 13 staged
 DDP input generations were deleted and neither input prefix listed any
 remaining objects. DDP execution receipts are in the project results bucket.
+
+The follow-up removed the replacement ext4 VM and boot disk and deleted
+`lane171e-ab-ssh`. The project inventory again found no lane instances,
+disks, firewall rules or addresses. The iOS `tests.zip` and model generations
+were deleted. Device Run reached a terminal result and retained the receipts.
