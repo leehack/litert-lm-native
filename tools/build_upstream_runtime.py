@@ -288,8 +288,15 @@ def run(
     windows = os.name == "nt"
     if windows:
         env = (os.environ if env is None else env).copy()
-        program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
-        env.setdefault("BAZEL_SH", str(Path(program_files) / "Git" / "bin" / "bash.exe"))
+        if "BAZEL_SH" not in env:
+            program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+            default_shell = Path(program_files) / "Git" / "bin" / "bash.exe"
+            if not default_shell.is_file():
+                raise RuntimeError(
+                    f"Git for Windows Bash was not found at {default_shell}. "
+                    "Set BAZEL_SH to the full path to bash.exe."
+                )
+            env["BAZEL_SH"] = str(default_shell)
     return subprocess.run(
         subprocess.list2cmdline(command) if windows else command,
         cwd=cwd, env=env, check=True, shell=windows, text=True,

@@ -76,8 +76,9 @@ macOS C-runtime XCFramework archives unless explicitly listed in
 `SOURCE_ONLY_STABLE_TAGS`. Upstream v0.20.2 publishes CLI binaries and uses
 source-built Apple runtimes in this repository. Its manifest declares
 `officialUpstreamAssets: false` and omits the official-assets archive.
-Upstream v0.21.0 publishes the two Apple runtime archives, the C API 1.2.0
-header archive and two CLI binaries; its release requires and records all five
+Upstream v0.21.0 publishes two Apple runtime archives, two CLI binaries and
+`litert_lm_c_api-1.2.0.zip`, which contains C API headers and `liblitert-lm`
+libraries for seven targets. Its release requires and records all five
 (`EXPECTED_OFFICIAL_RELEASE_ASSETS`).
 Upstream v0.16.1 and unreviewed tags missing the required archives fail before
 matrix allocation.

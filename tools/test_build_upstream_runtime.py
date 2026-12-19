@@ -43,19 +43,36 @@ def patched_workspace(*, npu: bool = False) -> str:
 
 class BuildUpstreamRuntimeTest(unittest.TestCase):
     def test_windows_bazel_uses_git_bash_and_respects_an_explicit_shell(self) -> None:
-        program_files = r"C:\Program Files"
-        default_shell = str(Path(program_files) / "Git" / "bin" / "bash.exe")
-        for override in (None, r"C:\custom\bash.exe"):
-            with self.subTest(override=override):
-                environ = {"ProgramFiles": program_files}
-                if override is not None:
-                    environ["BAZEL_SH"] = override
-                windows = SimpleNamespace(name="nt", environ=environ)
-                with patch.object(build_upstream_runtime, "os", windows), patch.object(
-                    build_upstream_runtime.subprocess, "run"
-                ) as run:
+        with tempfile.TemporaryDirectory() as temp:
+            program_files = Path(temp) / "Program Files"
+            default_shell = program_files / "Git" / "bin" / "bash.exe"
+            default_shell.parent.mkdir(parents=True)
+            default_shell.touch()
+            for override in (None, r"C:\custom\bash.exe"):
+                with self.subTest(override=override):
+                    environ = {"ProgramFiles": str(program_files)}
+                    if override is not None:
+                        environ["BAZEL_SH"] = override
+                    windows = SimpleNamespace(name="nt", environ=environ)
+                    with patch.object(build_upstream_runtime, "os", windows), patch.object(
+                        build_upstream_runtime.subprocess, "run"
+                    ) as run:
+                        build_upstream_runtime.run(["bazel", "sync"], Path("."))
+                    self.assertEqual(run.call_args.kwargs["env"]["BAZEL_SH"], override or str(default_shell))
+
+    def test_windows_bazel_reports_a_missing_default_shell(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            program_files = Path(temp) / "Program Files"
+            default_shell = program_files / "Git" / "bin" / "bash.exe"
+            windows = SimpleNamespace(name="nt", environ={"ProgramFiles": str(program_files)})
+            with patch.object(build_upstream_runtime, "os", windows), patch.object(
+                build_upstream_runtime.subprocess, "run"
+            ) as run:
+                with self.assertRaisesRegex(
+                    RuntimeError, rf"{re.escape(str(default_shell))}.*Set BAZEL_SH",
+                ):
                     build_upstream_runtime.run(["bazel", "sync"], Path("."))
-                self.assertEqual(run.call_args.kwargs["env"]["BAZEL_SH"], override or default_shell)
+                run.assert_not_called()
 
     def test_source_build_rejects_an_older_compatibility_tag(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "historical native release ref"):

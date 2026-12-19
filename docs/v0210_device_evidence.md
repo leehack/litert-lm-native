@@ -336,8 +336,8 @@ creation. Results reported 1 PASS, 15 ERROR and 1 NOT_RUN. The model load
 error was `LiteRT-LM rejects C API 1.2.0 (version probe status 0)`; the
 current consumer admits 1.0.x and 1.1.x. The journal retains the consumer's v0.20.2 pin and marks the scratch
 build dirty. The signed executable comparison and device-side API probe
-establish candidate identity. Native iOS inference still needs a signed
-XCTest bundle from a llamadart revision that admits 1.2.0.
+establish candidate identity. Native iOS inference remains NOT_RUN and needs a
+signed XCTest bundle from the llamadart lane I revision that admits C API 1.2.
 [DDP XCTest receipts](https://console.cloud.google.com/storage/browser/llamadart-cuda-qa-20260916-devicerun/automation/sessions/session-d80626b2-ef84-4cb9-a426-185e0d8a35a5/).
 
 ## Teardown

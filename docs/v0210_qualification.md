@@ -2,9 +2,8 @@
 
 The source-build baseline is [LiteRT-LM v0.21.0](https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.21.0)
 at `a38b9962f8f24a65b23d2d870770e43d7da2c8f6`, moved from `v0.20.2`
-(`5a1cfa11`). The C API headers declare version `1.2.0`. The change from `1.1.0`
-is additive for consumers that bind the 1.1 surface; the removals below are model
-sync options this repository never required. Tracked in
+(`5a1cfa11`). C API `1.2.0` adds to the `1.1.0` surface and removes the three
+model-sync setters listed below. Tracked in
 [#171](https://github.com/leehack/litert-lm-native/issues/171) (executes
 [#140](https://github.com/leehack/litert-lm-native/issues/140)).
 
@@ -32,6 +31,7 @@ sync options this repository never required. Tracked in
   `bash`, which Windows resolves to the WSL launcher on CI runners. The WORKSPACE
   patcher adds a `patch_cmds` entry to the `org_tensorflow` archive so
   `third_party/repo.bzl` uses `BAZEL_SH`, as native `http_archive` does.
+  Repository setup fails if the patch cannot replace exactly one audited call.
 
 ## C API 1.2 admission
 
@@ -47,8 +47,10 @@ sync options this repository never required. Tracked in
 | `litert_lm_experimental_engine_settings_set_gpu_use_ir_model`, `_set_head_chunked_attention_mib`, `_set_kv_cache_type` | `c/experimental.h` |
 | `litert_lm_experimental_decision_engine_create`, `_create_from_engine`, `_decide`, `_delete` | `c/decision_engine.h` |
 
-`litert_lm_model_sync_options_set_clean`, `_set_check_disk_space` and
-`_set_allow_offline_fallback` are removed upstream and were never required.
+Upstream removed `litert_lm_model_sync_options_set_clean`,
+`litert_lm_model_sync_options_set_check_disk_space` and
+`litert_lm_model_sync_options_set_allow_offline_fallback`. llamadart references
+none of these setters.
 Upstream added Apple CoreAI and minimum-vision-token embedding setters; they
 are out of scope. `LiteRtLmStreamChunk` now carries `finish_reason` and
 `executor_stats_json`, and the bridge reads the end of a turn through
@@ -106,14 +108,14 @@ provider-free source runtimes.
 | Eight-target PR qualification | See the pull request |
 | Real-model CPU and ASR smokes (Linux x64, Windows x64, macOS arm64) | See the pull request |
 | M4 Max Gemma 4 E2B chat, usage and finish reason, CPU and GPU | PASS on CPU and GPU. The assembled PR candidate includes the Dawn dylib required for GPU initialization. |
-| M4 Max YNNPACK A/B | PASS. Qwen3-0.6B dynamic INT4 selected YNNPACK in auto mode. Five fresh processes per arm returned byte-identical output. Auto delivered 162.56 median decode tok/s versus 81.74 with YNNPACK compiled out. |
+| M4 Max YNNPACK A/B | PASS. Qwen3-0.6B dynamic INT4 selected YNNPACK in auto mode. All 5/5 paired trials returned byte-identical output. Median decode was 162.56 tok/s in auto mode and 81.74 tok/s with YNNPACK compiled out. |
 | GCE ext4 Linux XNNPACK cold delete | PASS. Immediate engine deletion took 119, 277 and 227 ms with fresh caches, below 500 ms in all three trials. |
-| GCE ext4 Linux XNNPACK stale rebuild ([#116](https://github.com/leehack/litert-lm-native/issues/116)) | FAIL for teardown latency, pre-existing. A matched ext4 rerun measured 3.65–4.74 s on v0.20.2 and 3.71–3.74 s on v0.21.0. |
+| GCE ext4 Linux XNNPACK stale rebuild ([#116](https://github.com/leehack/litert-lm-native/issues/116)) | PRE-EXISTING teardown stall. A matched ext4 rerun measured 3.65–4.74 s on v0.20.2 and 3.71–3.74 s on v0.21.0. |
 | GCE Windows L4 D3D12 and ML Drift mapping | PASS. Qwen3-0.6B and Gemma 4 E2B returned `4` cold and warm, with 2/2 and 4/4 warm program restores and zero mapping access errors. |
-| macOS GPU warm reload ([#161](https://github.com/leehack/litert-lm-native/issues/161)) | FAIL, pre-existing. The candidate and all three v0.20.2 repetitions restored 2/12 programs, logged ten `DATA_LOSS` rebuilds, and grew the program cache by about 530 MB. |
+| macOS GPU warm reload ([#161](https://github.com/leehack/litert-lm-native/issues/161)) | PRE-EXISTING. The candidate and all three v0.20.2 repetitions restored 2/12 programs, logged ten `DATA_LOSS` rebuilds, and grew the program cache by about 530 MB. |
 | DDP Pixel 9 Pro and Galaxy S24 OpenCL | PASS. Qwen3-0.6B and Gemma 4 E2B each returned `4` twice on both named devices. The runtime recorded Mali-G715 and Adreno 750 hardware OpenCL. |
 | DDP Pixel 11 Pro Tensor G6 NPU | PASS. Native admission and completed primary-model dispatch both succeeded, and Gemma 4 E2B returned `4`. |
-| DDP iPhone 18 Pro XCTest | FAIL at consumer admission. The device loaded C API 1.2.0, which current llamadart rejects before engine creation. Native iOS inference remains NOT_RUN. |
+| DDP iPhone 18 Pro native inference | NOT_RUN. The DDP XCTest verified the model and loaded C API 1.2.0. Current llamadart rejects C API 1.2 before engine creation. Native iOS inference needs the llamadart lane I revision that admits C API 1.2. |
 | MedGemma 2 E4B | Deferred to [#141](https://github.com/leehack/litert-lm-native/issues/141) |
 
 See the [hardware receipts](v0210_device_evidence.md) for inputs, commands and
