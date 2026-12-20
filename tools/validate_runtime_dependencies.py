@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
 from pathlib import Path
 
+from android_api_floor import validate_android_api_floor
 from android_protobuf_policy import requires_private_protobuf, validate_android_protobuf_isolation
 from ios_runtime_policy import provider_free_ios, validate_ios_directory, validate_ios_archives
 from ios_framework_metadata import validate_framework_metadata
@@ -114,6 +116,13 @@ def validate_elf_dependencies(root: Path, upstream_tag: str) -> int:
                     "but it is missing from the same runtime directory."
                 )
         if platform == "android":
+            try:
+                validate_android_api_floor(
+                    library, arch=library.parent.name, ndk_home=os.environ.get("ANDROID_NDK_HOME"),
+                    require_note=is_at_least(upstream_tag, (0, 21, 0)),
+                )
+            except RuntimeError as error:
+                errors.append(str(error))
             bad_alignments = [
                 alignment
                 for alignment in elf_load_alignments(library)
@@ -366,8 +375,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Validate that packaged native runtimes include non-system ELF, "
-            "Mach-O and PE dependencies and Android libraries are 16 KB "
-            "page-size compatible."
+            "Mach-O and PE dependencies and Android libraries meet the API "
+            "and 16 KB page-size requirements."
         )
     )
     parser.add_argument("--root", type=Path, default=REPO_ROOT)

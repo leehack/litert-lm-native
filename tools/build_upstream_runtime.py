@@ -11,6 +11,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+from android_api_floor import ANDROID_MAX_API_LEVEL, validate_android_api_floor
 from android_automatic_gpu_patch import (
     apply as patch_android_automatic_gpu,
     executor_compile_query,
@@ -109,6 +110,16 @@ BRIDGE_PACKAGE_ROOT = REPO_ROOT / "native"
 UPSTREAM_REPO = "google-ai-edge/LiteRT-LM"
 MACOS_MINIMUM_OS = "14.0"
 USER_AGENT = "litert-lm-native-build"
+ANDROID_NDK_DECLARATION = (
+    'maybe(\n'
+    '    android_ndk_repository,\n'
+    '    name = "androidndk",\n'
+    '    path = ANDROID_NDK_PATH,\n'
+    ')'
+)
+ANDROID_NDK_PINNED_DECLARATION = ANDROID_NDK_DECLARATION.replace(
+    "    path =", f"    api_level = {ANDROID_MAX_API_LEVEL},\n    path =",
+)
 ZLIB_URL = "https://zlib.net/fossils/zlib-1.3.1.tar.gz"
 ZLIB_GITHUB_MIRROR_URL = (
     "https://github.com/madler/zlib/releases/download/v1.3.1/"
@@ -314,7 +325,7 @@ def reject_ambiguous_workspace(source_root: Path) -> None:
 
 
 def download_upstream(
-    upstream_ref: str, compatibility_tag: str, work_dir: Path
+    upstream_ref: str, compatibility_tag: str, work_dir: Path,
 ) -> Path:
     require_source_build(compatibility_tag)
     archive_path = source_archive_path(work_dir, upstream_ref)
@@ -337,6 +348,7 @@ def download_upstream(
         source_root,
         patch_xnnpack_pf32_sme2=True,
         patch_litert_carries=True,
+        patch_android_ndk_api=True,
     )
     return source_root
 
@@ -384,6 +396,25 @@ def litert_archive_attributes(archive: re.Match[str], name: str) -> list[str]:
     return re.findall(rf'^[ \t]+{name}[ \t]*=[ \t]*(.*)$', archive[1], re.MULTILINE)
 
 
+def declare_android_ndk_api_level(workspace: str) -> str:
+    if ANDROID_NDK_PINNED_DECLARATION not in workspace:
+        workspace = re.sub(
+            rf"^{re.escape(ANDROID_NDK_DECLARATION)}$",
+            ANDROID_NDK_PINNED_DECLARATION, workspace, flags=re.MULTILINE,
+        )
+    verify_android_ndk_api_level(workspace)
+    return workspace
+
+
+def verify_android_ndk_api_level(workspace: str) -> None:
+    ndk_names = re.findall(r"""\bname\s*=\s*["']androidndk["']""", workspace)
+    pinned = re.findall(
+        rf"^{re.escape(ANDROID_NDK_PINNED_DECLARATION)}$", workspace, re.MULTILINE,
+    )
+    if len(ndk_names) != 1 or len(pinned) != 1:
+        raise RuntimeError("Unexpected android_ndk_repository declaration; requalify")
+
+
 def verify_carried_dependency_pins(
     source_root: Path, compatibility_tag: str, platform: str | None = None,
 ) -> None:
@@ -403,6 +434,8 @@ def verify_carried_dependency_pins(
     verify_patched_xnnpack_archive(workspace, compatibility_tag)
     verify_shell_aware_tensorflow(workspace)
     verify_ml_drift_workspace(workspace)
+    if platform in (None, "android"):
+        verify_android_ndk_api_level(workspace)
 
 
 def patch_upstream_workspace(
@@ -411,9 +444,10 @@ def patch_upstream_workspace(
     patch_xnnpack_pf32_sme2: bool = False,
     patch_litert_carries: bool = False,
     patch_npu: bool = False,
+    patch_android_ndk_api: bool = False,
 ) -> None:
     workspace = source_root / "WORKSPACE"
-    text = workspace.read_text(encoding="utf-8")
+    original = text = workspace.read_text(encoding="utf-8")
     needle = f'    url = "{ZLIB_URL}",'
     replacement = (
         "    urls = [\n"
@@ -455,7 +489,10 @@ def patch_upstream_workspace(
     if patch_xnnpack_pf32_sme2:
         text = declare_patched_xnnpack(text)
         text = declare_shell_aware_tensorflow(text)
-    workspace.write_text(text, encoding="utf-8")
+    if patch_android_ndk_api:
+        text = declare_android_ndk_api_level(text)
+    if text != original:
+        workspace.write_text(text, encoding="utf-8")
     print(
         "Patched upstream WORKSPACE dependencies",
         flush=True,
@@ -547,7 +584,9 @@ def build_runtime(
         apply_source_carries(source_root, platform, upstream_tag)
         source_carries_prepared(source_root, platform, upstream_tag, required=True)
     if platform == "android":
-        patch_upstream_workspace(source_root, patch_litert_carries=True, patch_npu=True)
+        patch_upstream_workspace(
+            source_root, patch_litert_carries=True, patch_npu=True, patch_android_ndk_api=True,
+        )
     prebuilt_target = PREBUILT_TARGETS.get((platform, arch))
     if prebuilt_target is not None:
         source_dir = source_root / "prebuilt" / prebuilt_target
@@ -953,11 +992,16 @@ def validate_android_opencl_device_record(output: Path, platform: str, upstream_
     print(f"Validated OpenCL device record in {output}", flush=True)
 
 
-def validate_runtime(output: Path, platform: str, upstream_tag: str) -> None:
+def validate_runtime(output: Path, platform: str, upstream_tag: str, arch: str) -> None:
     validate_exported_symbols(output, upstream_tag)
     validate_in_process_litert_linkage(output, platform, upstream_tag)
     validate_android_global_visibility(output, platform)
     validate_android_protobuf_isolation(output, platform, upstream_tag)
+    if platform == "android":
+        ndk_home = os.environ.get("ANDROID_NDK_HOME")
+        if not ndk_home:
+            raise RuntimeError("Android API 28 symbol validation requires ANDROID_NDK_HOME")
+        validate_android_api_floor(output, arch=arch, ndk_home=ndk_home)
     validate_android_gpu_samplers(output, platform, upstream_tag)
     validate_android_gpu_environment_teardown(output, platform)
     validate_android_opencl_device_record(output, platform, upstream_tag)
@@ -1006,7 +1050,7 @@ def main() -> int:
             args.jobs,
             upstream_ref,
         )
-        validate_runtime(output, args.platform, args.upstream_tag)
+        validate_runtime(output, args.platform, args.upstream_tag, args.arch)
         stage_runtime(output, args.platform, args.arch)
         stage_runtime_dependencies(output, source_root, args.platform, args.arch)
         stage_runtime_overrides(args.upstream_tag, args.platform, args.arch)
@@ -1040,7 +1084,7 @@ def main() -> int:
             args.jobs,
             upstream_ref,
         )
-        validate_runtime(output, args.platform, args.upstream_tag)
+        validate_runtime(output, args.platform, args.upstream_tag, args.arch)
         stage_runtime(output, args.platform, args.arch)
         stage_runtime_dependencies(output, source_root, args.platform, args.arch)
         stage_runtime_overrides(args.upstream_tag, args.platform, args.arch)
