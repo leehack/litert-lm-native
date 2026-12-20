@@ -166,7 +166,7 @@ namespace unrelated { int cpp_plugin_helper() { return 17; } }
 ''' + '\n'.join('extern "C" void ' + symbol + '() {}' for symbol in sorted(public) if symbol != missing))
         output = directory / 'libLiteRtLm.so'
         command = [str(self.compiler), '--target=' + {'arm64': 'aarch64', 'x64': 'x86_64'}[arch] + '-linux-android28',
-                   '-shared', '-fPIC', '-nostdlib', '-Wl,--pack-dyn-relocs=none', '-Wl,-z,max-page-size=' + str(alignment), str(source), '-o', str(output)]
+                   '-shared', '-fPIC', '-static-libstdc++', '-Wl,--pack-dyn-relocs=none', '-Wl,-z,max-page-size=' + str(alignment), str(source), '-o', str(output)]
         if global_flag:
             command += ['-Wl,-z,global']
         if private:
@@ -215,7 +215,9 @@ namespace unrelated { int cpp_plugin_helper() { return 17; } }
                                 '--platform', 'android', '--arch', 'arm64']
                         if source_root:
                             args += ['--source-root', str(root)]
+                        ndk_home = str(self.compiler.parents[5])
                         with patch('sys.argv', args), \
+                             patch.dict(os.environ, {'ANDROID_NDK_HOME': ndk_home}), \
                              patch.object(builder, 'download_upstream', return_value=root), \
                              patch.object(builder, 'build_runtime', return_value=output), \
                              patch.object(builder, 'validate_android_gpu_environment_teardown'), \

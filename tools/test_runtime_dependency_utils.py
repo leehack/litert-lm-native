@@ -54,85 +54,59 @@ def write_elf_with_flags(path: Path, flags: int | None) -> None:
 
 
 def write_elf_with_exports(
-    path: Path, symbols: list[str], *, imports: tuple[str, ...] = ()
+    path: Path, symbols: list[str], *, imports: tuple[str, ...] = (),
+    weak_imports: tuple[str, ...] = (), api: int | None = None,
+    version_needs: dict[str, tuple[str, ...]] | None = None,
 ) -> None:
-    string_table = bytearray(b"\0")
-    name_offsets: list[int] = []
-    for symbol in [*symbols, *imports]:
-        name_offsets.append(len(string_table))
-        string_table.extend(symbol.encode("utf-8") + b"\0")
+    strings = bytearray(b"\0")
 
-    section_header_offset = 64
-    section_header_size = 64
-    section_header_count = 3
-    string_offset = section_header_offset + section_header_size * section_header_count
-    symbol_offset = (string_offset + len(string_table) + 7) & ~7
-    symbol_entry_size = 24
-    symbol_table_size = symbol_entry_size * (len(name_offsets) + 1)
-    data = bytearray(symbol_offset + symbol_table_size)
-    data[:16] = b"\x7fELF\x02\x01\x01" + bytes(9)
+    def add_string(name: str) -> int:
+        offset = len(strings)
+        strings.extend(name.encode("utf-8") + b"\0")
+        return offset
+
+    dynamic_symbols = bytearray(24)
+    for names, binding, section in ((symbols, 1, 1), (imports, 1, 0), (weak_imports, 2, 0)):
+        for name in names:
+            dynamic_symbols.extend(
+                struct.pack("<IBBHQQ", add_string(name), (binding << 4) | 2, 0, section, 0, 0)
+            )
+
+    sections = []
+    if api is not None:
+        note = struct.pack("<III8sI", 8, 4, 1, b"Android", api)
+        sections.append((7, note, 0, 0, 4, 0))
+    if version_needs:
+        # Exercise LLD's layout with all Verneed headers followed by Vernaux records.
+        headers = bytearray()
+        auxiliary = bytearray()
+        for index, (soname, versions) in enumerate(version_needs.items()):
+            aux_offset = (len(version_needs) - index) * 16 + len(auxiliary)
+            next_need = 16 if index + 1 < len(version_needs) else 0
+            headers.extend(struct.pack(
+                "<HHIII", 1, len(versions), add_string(soname), aux_offset, next_need,
+            ))
+            for version_index, version in enumerate(versions):
+                next_aux = 16 if version_index + 1 < len(versions) else 0
+                auxiliary.extend(struct.pack("<IHHII", 0, 0, 2, add_string(version), next_aux))
+        sections.append((0x6FFFFFFE, headers + auxiliary, 1, len(version_needs), 4, 0))
+    sections = [(3, strings, 0, 0, 1, 0), (11, dynamic_symbols, 1, 1, 8, 24), *sections]
+
+    section_offset = 64
+    section_size = 64
+    section_count = 1 + len(sections)
+    data = bytearray(section_offset + section_size * section_count)
     struct.pack_into(
-        "<16sHHIQQQIHHHHHH",
-        data,
-        0,
-        bytes(data[:16]),
-        3,
-        183,
-        1,
-        0,
-        0,
-        section_header_offset,
-        0,
-        64,
-        0,
-        0,
-        section_header_size,
-        section_header_count,
-        0,
+        "<16sHHIQQQIHHHHHH", data, 0, b"\x7fELF\x02\x01\x01",
+        3, 183, 1, 0, 0, section_offset, 0, 64, 0, 0, section_size, section_count, 0,
     )
-    struct.pack_into(
-        "<IIQQQQIIQQ",
-        data,
-        section_header_offset + section_header_size,
-        0,
-        3,
-        0,
-        0,
-        string_offset,
-        len(string_table),
-        0,
-        0,
-        1,
-        0,
-    )
-    struct.pack_into(
-        "<IIQQQQIIQQ",
-        data,
-        section_header_offset + section_header_size * 2,
-        0,
-        11,
-        0,
-        0,
-        symbol_offset,
-        symbol_table_size,
-        1,
-        1,
-        8,
-        symbol_entry_size,
-    )
-    data[string_offset : string_offset + len(string_table)] = string_table
-    for index, name_offset in enumerate(name_offsets, start=1):
+    for index, (kind, content, link, info, alignment, entry_size) in enumerate(sections, 1):
+        data.extend(bytes(-len(data) % alignment))
         struct.pack_into(
-            "<IBBHQQ",
-            data,
-            symbol_offset + index * symbol_entry_size,
-            name_offset,
-            (1 << 4) | 2,
-            0,
-            1 if index <= len(symbols) else 0,
-            0,
-            0,
+            "<IIQQQQIIQQ", data, section_offset + index * section_size,
+            0, kind, 0, 0, len(data), len(content), link, info, alignment, entry_size,
         )
+        data.extend(content)
     path.write_bytes(data)
 
 
@@ -147,8 +121,11 @@ class RuntimeDependencyUtilsTest(unittest.TestCase):
             write_elf_with_exports(host, samplers, imports=("wgpuQueueSubmit", "malloc"))
             self.assertEqual(runtime_dependency_utils.elf_exported_symbols(host), set(samplers))
             write_elf_with_exports(dawn, [])
-            with patch("validate_runtime_dependencies.elf_has_global_flag", return_value=True), \
-                 patch("validate_runtime_dependencies.validate_android_protobuf_isolation"):
+            with (
+                patch.dict("os.environ", {"ANDROID_NDK_HOME": ""}),
+                patch("validate_runtime_dependencies.elf_has_global_flag", return_value=True),
+                patch("validate_runtime_dependencies.validate_android_protobuf_isolation"),
+            ):
                 with self.assertRaisesRegex(SystemExit, "absent from .*: wgpuQueueSubmit"):
                     validate_elf_dependencies(root, "v0.20.0")
                 write_elf_with_exports(dawn, ["wgpuQueueSubmit"])

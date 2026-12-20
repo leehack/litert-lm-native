@@ -326,6 +326,21 @@ to configure `LD_LIBRARY_PATH`. Only packaged copies are normalized; upstream
 sources remain unchanged. Linux packaging requires `patchelf`, and qualification
 runs a real-loader regression without loader environment overrides.
 
+## Android API 28 binary floor
+
+The arm64 and x64 source builds set `android_ndk_repository(api_level = 28)`
+in the carried WORKSPACE. At API 31, Bazel's link can resolve unwind symbols
+from `libc.so@LIBC_R`, which Android 10 lacks. The API 28 link resolves them
+from the private static unwinder.
+
+The build checks the Android ident note, allows Bionic version requirements
+through `LIBC_P`, rejects imported or exported `_Unwind_*` symbols, and
+resolves strong dynamic imports against the API 28 NDK stubs and bundled
+`DT_NEEDED` libraries. Packaging repeats the ELF checks on shipped libraries,
+including Dawn, and checks symbol resolution when `ANDROID_NDK_HOME` is set.
+This floor covers loading the native libraries. Individual accelerators can
+require a newer Android version.
+
 ## Pull-request qualification selection
 
 Every pull request runs the shared `Validate` workflow once, including tooling,

@@ -43,6 +43,7 @@ def patched_workspace(*, npu: bool = False) -> str:
         (root / "WORKSPACE").write_text(UPSTREAM_WORKSPACE, encoding="utf-8")
         build_upstream_runtime.patch_upstream_workspace(
             root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True, patch_npu=npu,
+            patch_android_ndk_api=True,
         )
         return (root / "WORKSPACE").read_text(encoding="utf-8")
 
@@ -83,6 +84,48 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
     def test_source_build_rejects_an_older_compatibility_tag(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "historical native release ref"):
             build_upstream_runtime.build_runtime(Path("missing"), "macos", "arm64", "v0.20.0", None)
+
+    def test_android_workspace_pins_ndk_api_28(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            workspace = root / "WORKSPACE"
+            workspace.write_text(UPSTREAM_WORKSPACE, encoding="utf-8")
+            build_upstream_runtime.patch_upstream_workspace(
+                root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True,
+            )
+            unpinned = workspace.read_text(encoding="utf-8")
+            expected = unpinned.replace(
+                "    path = ANDROID_NDK_PATH,",
+                "    api_level = 28,\n    path = ANDROID_NDK_PATH,",
+            )
+            with self.assertRaisesRegex(RuntimeError, "android_ndk_repository.*requalify"):
+                build_upstream_runtime.verify_carried_dependency_pins(root, TAG, "android")
+            for _ in range(2):
+                build_upstream_runtime.patch_upstream_workspace(root, patch_android_ndk_api=True)
+                self.assertEqual(workspace.read_text(encoding="utf-8"), expected)
+                build_upstream_runtime.verify_carried_dependency_pins(root, TAG, "android")
+
+    def test_android_workspace_rejects_drifted_ndk_declarations(self) -> None:
+        block = (
+            'maybe(\n    android_ndk_repository,\n    name = "androidndk",\n'
+            '    path = ANDROID_NDK_PATH,\n)'
+        )
+        for replacement in (
+            "",
+            block + "\n" + block,
+            block.replace("ANDROID_NDK_PATH", "OTHER_NDK_PATH"),
+            block.replace("    path =", "    api_level = 31,\n    path ="),
+            block + '\nandroid_ndk_repository(name="androidndk", api_level=31)',
+        ):
+            with self.subTest(replacement=replacement), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                workspace = root / "WORKSPACE"
+                original = UPSTREAM_WORKSPACE.replace(block, replacement)
+                self.assertNotEqual(original, UPSTREAM_WORKSPACE)
+                workspace.write_text(original, encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "android_ndk_repository.*requalify"):
+                    build_upstream_runtime.patch_upstream_workspace(root, patch_android_ndk_api=True)
+                self.assertEqual(workspace.read_text(encoding="utf-8"), original)
 
     def test_android_build_checks_executor_actions_before_compiling(self) -> None:
         with tempfile.TemporaryDirectory() as temp, patch.multiple(
@@ -143,11 +186,13 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                  patch.object(build_upstream_runtime, "validate_in_process_litert_linkage"), \
                  patch.object(build_upstream_runtime, "validate_android_global_visibility"), \
                  patch.object(build_upstream_runtime, "validate_android_protobuf_isolation"), \
+                 patch.object(build_upstream_runtime, "validate_android_api_floor"), \
+                 patch.dict(os.environ, {"ANDROID_NDK_HOME": temp}), \
                  patch.object(build_upstream_runtime, "validate_android_gpu_environment_teardown"):
-                build_upstream_runtime.validate_runtime(output, "android", "v0.19.1")
+                build_upstream_runtime.validate_runtime(output, "android", "v0.19.1", "arm64")
                 write_elf_with_exports(output, published)
                 with self.assertRaisesRegex(RuntimeError, "#120"):
-                    build_upstream_runtime.validate_runtime(output, "android", "v0.19.1")
+                    build_upstream_runtime.validate_runtime(output, "android", "v0.19.1", "arm64")
 
     def test_android_v0201_build_requires_the_opencl_device_record(self) -> None:
         record = build_upstream_runtime.OPENCL_DEVICE_RECORD_FORMAT
@@ -284,10 +329,14 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             workspace = root / "WORKSPACE"
             workspace.write_text(original, encoding="utf-8")
             build_upstream_runtime.patch_upstream_workspace(
-                root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True)
+                root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True,
+                patch_android_ndk_api=True,
+            )
             prepared = workspace.read_text(encoding="utf-8")
             build_upstream_runtime.patch_upstream_workspace(
-                root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True)
+                root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True,
+                patch_android_ndk_api=True,
+            )
             text = workspace.read_text(encoding="utf-8")
             self.assertEqual(text, prepared)
             self.assertEqual(text.count(ML_DRIFT_PATCH_DECLARATION + ML_DRIFT_SHA_LINE), 1)
@@ -300,7 +349,9 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             self.assertIn("    patch_cmds = [", text)
             for _ in range(2):
                 build_upstream_runtime.patch_upstream_workspace(
-                    root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True, patch_npu=True)
+                    root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True,
+                    patch_npu=True, patch_android_ndk_api=True,
+                )
             text = workspace.read_text(encoding="utf-8")
             self.assertEqual(text, patched_workspace(npu=True))
             self.assertEqual(text.count("    patch_args = "), 3)
@@ -920,7 +971,7 @@ class SourceRootRerunTest(unittest.TestCase):
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source / path, root / path)
         build_upstream_runtime.patch_upstream_workspace(
-            root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True,
+            root, patch_xnnpack_pf32_sme2=True, patch_litert_carries=True, patch_android_ndk_api=True,
         )
         return root
 

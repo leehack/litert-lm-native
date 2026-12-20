@@ -35,6 +35,15 @@ model-sync setters listed below. Tracked in
   `third_party/repo.bzl` uses `BAZEL_SH`, as native `http_archive` does.
   Repository setup fails if the patch cannot replace exactly one audited call.
 
+## Android API floor rebuild
+
+The planned `v0.21.0-2` rebuild sets the Android arm64 and x64 target to API 28
+to fix the Android 10 load failure in
+[#179](https://github.com/leehack/litert-lm-native/issues/179). The
+[Android ELF guard](platform_strategy.md#android-api-28-binary-floor) checks
+the API note, Bionic versions, unwinder visibility and NDK symbol closure.
+The rebuild requires fresh runtime qualification.
+
 ## C API 1.2 admission
 
 `required_c_api_symbols` adds, from `v0.21.0`:

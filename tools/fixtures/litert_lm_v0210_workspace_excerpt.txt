@@ -85,3 +85,13 @@ http_archive(
         "https://github.com/google-ai-edge/ml-drift/archive/" + ML_DRIFT_COMMIT + ".tar.gz",
     ],
 )
+
+# [...]
+# Android NDK. Need latest rules_android_ndk to use NDK 26+.
+load("@rules_android_ndk//:rules.bzl", "android_ndk_repository")
+
+maybe(
+    android_ndk_repository,
+    name = "androidndk",
+    path = ANDROID_NDK_PATH,
+)
