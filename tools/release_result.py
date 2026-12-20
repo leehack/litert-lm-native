@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 from urllib.parse import quote
 
+from device_evidence import ios_arm64_archive_name, parse_ios_gpu_evidence
 from publication_state import release_notes
 
 FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -90,6 +91,7 @@ def build_result(
     candidate_artifact: str,
     release_metadata: dict | None = None,
     preparation: dict | None = None,
+    device_evidence: dict | None = None,
 ) -> dict:
     if not isinstance(manifest, dict):
         raise ValueError("release manifest must be an object")
@@ -170,6 +172,9 @@ def build_result(
             "passingRealModelSmokes": passing_smokes,
         },
     }
+    if device_evidence is not None:
+        device_evidence = parse_ios_gpu_evidence(device_evidence)
+        result["validation"]["iosGpuDeviceEvidence"] = device_evidence
     if preparation is not None:
         # Retain the original receipt; the publisher is a distinct transaction.
         if not isinstance(preparation, dict) or set(preparation) != {
@@ -212,6 +217,14 @@ def build_result(
                 )
             ):
                 raise ValueError("invalid preparation payload digest")
+        if device_evidence is not None:
+            verify_device_digests(
+                device_evidence,
+                manifest_digest=digests.get("manifest.json"),
+                archive_digest=digests.get(
+                    f"release/{ios_arm64_archive_name(release_tag)}"
+                ),
+            )
         result["candidate"]["preparation"] = preparation
     if release_metadata is not None:
         expected_release = {
@@ -270,6 +283,12 @@ def build_result(
             raise ValueError(
                 "release assets lack GitHub SHA-256 digests: " + ", ".join(invalid)
             )
+        if device_evidence is not None:
+            verify_device_digests(
+                device_evidence,
+                manifest_digest=digests.get("manifest.json"),
+                archive_digest=digests.get(ios_arm64_archive_name(release_tag)),
+            )
         if preparation is not None:
             expected_payloads = {
                 Path(path).name: digest
@@ -290,6 +309,15 @@ def build_result(
     return result
 
 
+def verify_device_digests(
+    evidence: dict, *, manifest_digest: str | None, archive_digest: str | None
+) -> None:
+    if evidence["manifestSha256"] != manifest_digest:
+        raise ValueError("iOS GPU evidence manifestSha256 digest mismatch")
+    if evidence["iosArm64ArchiveSha256"] != archive_digest:
+        raise ValueError("iOS GPU evidence iosArm64ArchiveSha256 digest mismatch")
+
+
 def validate_published_result(
     result: dict,
     *,
@@ -303,6 +331,7 @@ def validate_published_result(
     native_commit: str,
     candidate_artifact: str,
     release_metadata: dict,
+    device_evidence: dict | None = None,
 ) -> None:
     if not isinstance(result, dict):
         raise ValueError("published release result must be an object")
@@ -345,6 +374,7 @@ def validate_published_result(
         candidate_artifact=candidate_artifact,
         release_metadata=validation_metadata,
         preparation=result.get("candidate", {}).get("preparation"),
+        device_evidence=device_evidence,
     )
     if result != expected:
         raise ValueError("published release result does not match exact transaction")
@@ -368,6 +398,7 @@ def main() -> int:
     parser.add_argument("--candidate-artifact", required=True)
     parser.add_argument("--release-metadata", type=Path)
     parser.add_argument("--preparation", type=Path)
+    parser.add_argument("--ios-gpu-device-evidence")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -393,6 +424,11 @@ def main() -> int:
             native_commit=args.native_commit,
             candidate_artifact=args.candidate_artifact,
             release_metadata=release_metadata,
+            device_evidence=(
+                parse_ios_gpu_evidence(args.ios_gpu_device_evidence)
+                if args.ios_gpu_device_evidence is not None
+                else None
+            ),
             preparation=(
                 load_json_object(args.preparation, label="preparation")
                 if args.preparation

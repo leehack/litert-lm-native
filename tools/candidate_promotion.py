@@ -15,6 +15,7 @@ import tempfile
 from datetime import datetime, timezone
 import zipfile
 
+from device_evidence import validate_evidence_policy, verify_ios_gpu_evidence
 from release_result import parse_candidate_source as parse_source, validate_preparation
 
 REPOSITORY = "leehack/litert-lm-native"
@@ -163,6 +164,7 @@ def inventory(candidate: Path) -> dict[str, str]:
 
 
 def load_promotion(candidate: Path, env: dict[str, str]) -> dict:
+    evidence = validate_evidence_policy(env)
     promotion = json.loads((candidate / "promotion.json").read_text())
     source = parse_source(env["CANDIDATE_SOURCE"])
     if not isinstance(promotion, dict) or set(promotion) != {
@@ -180,6 +182,13 @@ def load_promotion(candidate: Path, env: dict[str, str]) -> dict:
     if promotion["result"] != result:
         raise ValueError("preparation receipt changed")
     validate_preparation(result, manifest, source, env)
+    if evidence is not None:
+        verify_ios_gpu_evidence(
+            evidence,
+            manifest=manifest,
+            candidate_dir=candidate,
+            payload_digests=promotion["payloadDigests"],
+        )
     return promotion
 
 
@@ -245,10 +254,22 @@ def main() -> None:
         ],
         check=True,
     )
+    digests = inventory(candidate)
+    raw_evidence = env.get("IOS_GPU_DEVICE_EVIDENCE")
+    evidence = (
+        verify_ios_gpu_evidence(
+            raw_evidence,
+            manifest=manifest,
+            candidate_dir=candidate,
+            payload_digests=digests,
+        )
+        if raw_evidence
+        else None
+    )
     promotion = {
         "source": source,
         "result": result,
-        "payloadDigests": inventory(candidate),
+        "payloadDigests": digests,
     }
     (candidate / "promotion.json").write_text(
         json.dumps(promotion, indent=2, sort_keys=True) + "\n"
@@ -259,9 +280,15 @@ def main() -> None:
             output.write(
                 f"### Exact candidate promotion\nSource run: {source['runId']}, attempt {source['runAttempt']}; "
                 f"artifact {source['artifactId']}, `{source['digest']}`.\n\n"
-                "Reused all platform builds and three identical-byte CPU smokes. "
-                "No new GPU or device qualification is implied.\n"
+                "Reused all platform builds and three identical-byte CPU smokes.\n"
             )
+            if evidence:
+                output.write(
+                    f"\nPhysical iOS GPU evidence: `{evidence['device']}` ran "
+                    f"`{evidence['profile']}` with {evidence['passedCases']}/{evidence['totalCases']} cases "
+                    f"passing in `{evidence['sessionId']}`.\n"
+                    "Evidence covers the recorded device and GPU profile.\n"
+                )
 
 
 if __name__ == "__main__":

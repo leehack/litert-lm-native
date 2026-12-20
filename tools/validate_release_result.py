@@ -7,6 +7,7 @@ import argparse
 import json
 from pathlib import Path
 
+from device_evidence import parse_ios_gpu_evidence
 from release_result import validate_published_result
 
 
@@ -33,6 +34,7 @@ def main() -> int:
     parser.add_argument("--compatibility-tag", required=True)
     parser.add_argument("--native-commit", required=True)
     parser.add_argument("--candidate-artifact", required=True)
+    parser.add_argument("--ios-gpu-device-evidence")
     args = parser.parse_args()
     try:
         validate_published_result(
@@ -46,6 +48,11 @@ def main() -> int:
             compatibility_tag=args.compatibility_tag,
             native_commit=args.native_commit,
             candidate_artifact=args.candidate_artifact,
+            device_evidence=(
+                parse_ios_gpu_evidence(args.ios_gpu_device_evidence)
+                if args.ios_gpu_device_evidence is not None
+                else None
+            ),
             release_metadata=load_object(
                 args.release_metadata, label="release metadata"
             ),

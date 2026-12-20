@@ -18,17 +18,20 @@ import generate_schema2_contract_fixture as fixture
 
 from publication_state import release_notes
 from release_result import build_result
+from test_device_evidence import receipt
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = "a" * 40
 UPSTREAM = "b" * 40
+DEVELOPMENT_TAG = f"g{UPSTREAM[:12]}"
+STABLE_TAG = "v0.17.0"
 
 # Real workflow shell, real publication_state, and real reconciliation CLI run
 # against this persistent fake service. Draft creation deliberately has no tag.
 FAKE_GH = (ROOT / "tests/fixtures/fake_release_gh.py").read_text()
 
 
-def workflow_step(name: str) -> str:
+def workflow_step(name: str, *, prerelease: bool = False) -> str:
     lines = (ROOT / ".github/workflows/native_release.yml").read_text().splitlines()
     start = next(i for i, line in enumerate(lines) if line.strip() == "- name: " + name)
     run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
@@ -38,7 +41,7 @@ def workflow_step(name: str) -> str:
     ):
         end += 1
     return textwrap.dedent("\n".join(lines[run + 1 : end])).replace(
-        "${{ needs.preflight.outputs.github_prerelease }}", "false"
+        "${{ needs.preflight.outputs.github_prerelease }}", str(prerelease).lower()
     )
 
 
@@ -79,47 +82,57 @@ class DraftTagLifecycleTest(unittest.TestCase):
             "GITHUB_SHA": NATIVE,
             "NATIVE_COMMIT": NATIVE,
             "UPSTREAM_COMMIT": UPSTREAM,
-            "UPSTREAM_TAG": "v0.17.0",
-            "COMPATIBILITY_TAG": "v0.17.0",
-            "RELEASE_TAG": "v0.17.0",
             "CORRELATION_ID": "fixture-42",
             "GITHUB_SERVER_URL": "https://github.com",
             "GITHUB_RUN_ID": "42",
             "GITHUB_RUN_ATTEMPT": "3",
             "PUBLICATION_APPROVAL": "publish",
+            "CANDIDATE_SOURCE": "",
+            "IOS_GPU_DEVICE_EVIDENCE": "",
             "TARGET_PLATFORM": "all",
             "TARGET_ARCH": "all",
             "RUN_ASR_SMOKE": "true",
         }
+        self.set_release_identity(DEVELOPMENT_TAG, "", "v0.21.0", prerelease=True)
+
+    def set_release_identity(self, tag, upstream_tag, compatibility_tag, *, prerelease):
+        self.env.update(
+            RELEASE_TAG=tag,
+            UPSTREAM_TAG=upstream_tag,
+            COMPATIBILITY_TAG=compatibility_tag,
+        )
         self.release = dict(
             id=100,
-            tag_name="v0.17.0",
+            tag_name=tag,
             target_commitish=NATIVE,
-            name="LiteRT-LM v0.17.0",
+            name=f"LiteRT-LM {tag}",
             body=release_notes(
-                release_tag="v0.17.0",
-                upstream_tag="v0.17.0",
+                release_tag=tag,
+                upstream_tag=upstream_tag or None,
                 upstream_commit=UPSTREAM,
-                compatibility_tag="v0.17.0",
+                compatibility_tag=compatibility_tag,
                 native_commit=NATIVE,
                 correlation_id="fixture-42",
                 workflow_run_id=42,
             ),
-            prerelease=False,
+            prerelease=prerelease,
             draft=True,
             assets=[],
             html_url="https://github.com/leehack/litert-lm-native/releases/tag/untagged-fixture",
         )
         self.ref = {
-            "ref": "refs/tags/v0.17.0",
+            "ref": f"refs/tags/{tag}",
             "object": {"type": "commit", "sha": NATIVE},
         }
         self.state = dict(release=None, ref=None, template=self.release, calls=[])
-        self.writer = workflow_step(
+        self.writer = self.release_step(
             "Create or safely resume exact draft and replace candidate assets"
         )
 
-    def run_shell(self, script, **overrides):
+    def release_step(self, name):
+        return workflow_step(name, prerelease=self.release["prerelease"])
+
+    def run_shell(self, script, *, cwd=None, **overrides):
         self.state.update(overrides)
         Path(self.env["FAKE_STATE"]).write_text(json.dumps(self.state))
         result = subprocess.run(
@@ -130,7 +143,7 @@ class DraftTagLifecycleTest(unittest.TestCase):
                 "-c",
                 script,
             ],
-            cwd=self.root,
+            cwd=cwd or self.root,
             env=self.env,
             capture_output=True,
             text=True,
@@ -147,7 +160,10 @@ class DraftTagLifecycleTest(unittest.TestCase):
         from candidate_promotion import inventory
         from datetime import datetime, timedelta, timezone
 
-        manifest = self.prepare_full_candidate()
+        self.set_release_identity(STABLE_TAG, STABLE_TAG, STABLE_TAG, prerelease=False)
+        self.prepare_full_candidate(
+            tag=STABLE_TAG, upstream_tag=STABLE_TAG, prerelease=False
+        )
         candidate = self.root / "candidate"
         original = json.loads((candidate / "release-result.json").read_text())
         original["workflow"].update(
@@ -163,6 +179,14 @@ class DraftTagLifecycleTest(unittest.TestCase):
         )
         (candidate / "promotion.json").write_text(json.dumps(promotion))
         self.env["CANDIDATE_SOURCE"] = json.dumps(source)
+        self.env["IOS_GPU_DEVICE_EVIDENCE"] = json.dumps(
+            receipt(
+                promotion["payloadDigests"]["manifest.json"],
+                promotion["payloadDigests"][
+                    f"release/litert-lm-native-runtime-ios-arm64-{STABLE_TAG}.tar.gz"
+                ],
+            )
+        )
         self.state["candidate_run"] = dict(
             id=41,
             run_attempt=1,
@@ -189,18 +213,19 @@ class DraftTagLifecycleTest(unittest.TestCase):
 
     def test_promoted_candidate_full_publication_retry_and_readonly_recovery(self):
         original = self.prepare_promoted_candidate()
-        qualification = workflow_step(
+        qualification = self.release_step(
             "Validate same-run candidate before any publication mutation"
         )
-        promotion = workflow_step("Validate draft and promote it")
+        promotion = self.release_step("Validate draft and promote it")
         self.env["GITHUB_STEP_SUMMARY"] = str(self.root / "summary.md")
         handoff = workflow_step(
             "Summarize exact published handoff and completed job timings"
         )
-        script = qualification + "\n" + self.writer + "\n" + promotion + "\n" + handoff
+        script = f"{qualification}\n{self.writer}\n(\n{promotion}\n)\n{handoff}"
         result = self.run_shell(script, fail_promotion=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(self.state["release"]["draft"])
+        self.assertEqual(self.writes()[-1][:2], ["release", "edit"], result.stderr)
         result = self.run_shell(script)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(self.state["release"]["draft"])
@@ -220,16 +245,24 @@ class DraftTagLifecycleTest(unittest.TestCase):
         )
         self.assertEqual(final["workflow"]["runId"], 42)
         self.assertEqual(final["candidate"]["preparation"]["result"], original)
+        evidence = json.loads(self.env["IOS_GPU_DEVICE_EVIDENCE"])
+        self.assertEqual(final["validation"]["iosGpuDeviceEvidence"], evidence)
+        preview_path = self.root / "published-release-check/consumer-sync-preview.json"
+        self.assertEqual(
+            json.loads(preview_path.read_text())["iosGpuDeviceEvidence"], evidence
+        )
+        preview_path.unlink()
+
         self.state["calls"] = []
         result = self.run_shell(script)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.writes(), [])
-        preview = json.loads(
-            (
-                self.root / "published-release-check/consumer-sync-preview.json"
-            ).read_text()
-        )
+        preview = json.loads(preview_path.read_text())
         self.assertEqual(preview["preparation"]["result"], original)
+        self.assertEqual(preview["iosGpuDeviceEvidence"], evidence)
+        self.assertEqual(
+            preview["qualificationLimits"]["iosGpuDeviceEvidence"], "attached"
+        )
         self.assertFalse(preview["deviceQualified"])
 
     def test_promoted_candidate_missing_model_evidence_cannot_publish(self):
@@ -274,6 +307,14 @@ class DraftTagLifecycleTest(unittest.TestCase):
         )
         response = self.run_shell(script)
         self.assertNotEqual(response.returncode, 0)
+        self.assertIn("manifestSha256", response.stderr)
+        self.assertEqual(self.writes(), [])
+
+        evidence = json.loads(self.env["IOS_GPU_DEVICE_EVIDENCE"])
+        evidence["manifestSha256"] = promotion["payloadDigests"]["manifest.json"]
+        self.env["IOS_GPU_DEVICE_EVIDENCE"] = json.dumps(evidence)
+        response = self.run_shell(script)
+        self.assertNotEqual(response.returncode, 0)
         self.assertIn("smoke", response.stderr.lower())
         self.assertEqual(self.writes(), [])
 
@@ -298,6 +339,101 @@ class DraftTagLifecycleTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(self.writes(), [])
 
+    def test_stable_one_shot_is_rejected_before_any_write(self):
+        for tag in (STABLE_TAG, f"{STABLE_TAG}-1"):
+            with self.subTest(tag=tag):
+                self.set_release_identity(
+                    tag, STABLE_TAG, STABLE_TAG, prerelease=tag != STABLE_TAG
+                )
+                result = self.run_shell(self.writer)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("CANDIDATE_SOURCE", result.stderr)
+                self.assertEqual(self.writes(), [])
+
+    def test_promoted_candidate_requires_exact_passing_device_evidence_before_writes(
+        self,
+    ):
+        self.prepare_promoted_candidate()
+        valid = json.loads(self.env["IOS_GPU_DEVICE_EVIDENCE"])
+        script = (
+            self.release_step(
+                "Validate same-run candidate before any publication mutation"
+            )
+            + "\n"
+            + self.writer
+        )
+        for overrides, error in (
+            (None, "IOS_GPU_DEVICE_EVIDENCE"),
+            ({"manifestSha256": "sha256:" + "e" * 64}, "manifestSha256"),
+            ({"iosArm64ArchiveSha256": "sha256:" + "e" * 64}, "iosArm64ArchiveSha256"),
+            ({"passedCases": 1}, "passedCases"),
+            ({"passedCases": 1, "totalCases": 1}, "passedCases"),
+            ({"totalCases": 18}, "totalCases"),
+            ({"profile": "chat-litert-cpu"}, "profile"),
+            ({"device": "iphonesimulator-27-2"}, "device"),
+        ):
+            with self.subTest(overrides=overrides):
+                self.env["IOS_GPU_DEVICE_EVIDENCE"] = (
+                    json.dumps({**valid, **overrides}) if overrides else ""
+                )
+                result = self.run_shell(script)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertEqual(self.writes(), [])
+
+    def test_writer_requires_receipt_even_when_called_directly(self):
+        self.prepare_promoted_candidate()
+        self.env["IOS_GPU_DEVICE_EVIDENCE"] = ""
+        result = self.run_shell(self.writer)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("IOS_GPU_DEVICE_EVIDENCE", result.stderr)
+        self.assertEqual(self.writes(), [])
+
+    def test_preflight_rejects_invalid_policy_before_any_api_call(self):
+        native_commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip()
+        source = json.dumps(
+            dict(runId=41, runAttempt=1, artifactId=7, digest="sha256:" + "a" * 64)
+        )
+        script = workflow_step("Verify native and upstream commits")
+        for tag, upstream, approval, candidate, evidence, error in (
+            ("v0.21.0", "v0.21.0", "publish", "", "", "CANDIDATE_SOURCE"),
+            ("v0.21.0-1", "v0.21.0", "publish", "", "", "CANDIDATE_SOURCE"),
+            ("v0.21.0", "v0.21.0", "publish", source, "", "IOS_GPU_DEVICE_EVIDENCE"),
+            (
+                "v0.21.0",
+                "v0.21.0",
+                "prepare-only",
+                "",
+                json.dumps(receipt()),
+                "IOS_GPU_DEVICE_EVIDENCE",
+            ),
+            (
+                DEVELOPMENT_TAG,
+                "",
+                "publish",
+                "",
+                json.dumps(receipt()),
+                "CANDIDATE_SOURCE",
+            ),
+        ):
+            with self.subTest(tag=tag, approval=approval, error=error):
+                self.env.update(
+                    GITHUB_SHA=native_commit,
+                    NATIVE_COMMIT=native_commit,
+                    RELEASE_TAG=tag,
+                    UPSTREAM_TAG=upstream,
+                    COMPATIBILITY_TAG="v0.21.0",
+                    PUBLICATION_APPROVAL=approval,
+                    CANDIDATE_SOURCE=candidate,
+                    IOS_GPU_DEVICE_EVIDENCE=evidence,
+                )
+                result = self.run_shell(script, cwd=ROOT)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertEqual(self.state["calls"], [])
+
     def test_fresh_workflow_draft_creates_ref_before_upload(self):
         result = self.run_shell(self.writer)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -310,17 +446,18 @@ class DraftTagLifecycleTest(unittest.TestCase):
         self.assertEqual(writes[1][writes[1].index("--method") + 1], "POST")
         self.assertFalse(any("PATCH" in call for call in self.state["calls"]))
         self.assertEqual(
-            self.state["create_payload"], {"ref": "refs/tags/v0.17.0", "sha": NATIVE}
+            self.state["create_payload"],
+            {"ref": f"refs/tags/{DEVELOPMENT_TAG}", "sha": NATIVE},
         )
         self.assertEqual(len(self.state["release"]["assets"]), 4)
         self.assertGreaterEqual(self.state["tag_reads"], 2)
 
     def test_created_id_survives_delayed_list_and_readback_through_publication(self):
         self.prepare_full_candidate()
-        qualification = workflow_step(
+        qualification = self.release_step(
             "Validate same-run candidate before any publication mutation"
         )
-        promotion = workflow_step("Validate draft and promote it")
+        promotion = self.release_step("Validate draft and promote it")
         result = self.run_shell(
             qualification + "\n" + self.writer + "\n" + promotion,
             omit_created_from_lists=True,
@@ -364,7 +501,7 @@ class DraftTagLifecycleTest(unittest.TestCase):
             ("body", "foreign"),
             ("name", "foreign"),
             ("target_commitish", "c" * 40),
-            ("prerelease", True),
+            ("prerelease", False),
             ("draft", False),
         ):
             with self.subTest(field=field):
@@ -471,7 +608,7 @@ class DraftTagLifecycleTest(unittest.TestCase):
             self.assertEqual(self.state.get("release_posts", 0), 0)
 
     def run_readonly_history(self, name):
-        script = workflow_step(name)
+        script = self.release_step(name)
         start = script.index("history_args=()")
         end = script.index("gh api --paginate " + chr(92) + "\n", start)
         segment = script[start:end]
@@ -480,7 +617,9 @@ class DraftTagLifecycleTest(unittest.TestCase):
         (self.root / "existing-releases.json").write_text(
             json.dumps([self.state["release"]])
         )
-        (self.root / "release-policy.env").write_text("github_prerelease=false\n")
+        (self.root / "release-policy.env").write_text(
+            f"github_prerelease={str(self.release['prerelease']).lower()}\n"
+        )
         return self.run_shell("publication_args=(--allow-published-exact)\n" + segment)
 
     def test_both_readonly_workflow_history_paths_admit_exact_missing_draft(self):
@@ -623,11 +762,11 @@ class DraftTagLifecycleTest(unittest.TestCase):
     def test_late_validated_receipt_resume_and_foreign_receipts(self):
         manifest = {
             "schemaVersion": 2,
-            "release": {"tag": "v0.17.0", "githubPrerelease": False},
+            "release": {"tag": DEVELOPMENT_TAG, "githubPrerelease": True},
             "upstream": {
-                "tag": "v0.17.0",
+                "tag": None,
                 "commit": UPSTREAM,
-                "compatibilityTag": "v0.17.0",
+                "compatibilityTag": self.env["COMPATIBILITY_TAG"],
             },
             "native": {"commit": NATIVE},
             "platforms": [],
@@ -647,12 +786,12 @@ class DraftTagLifecycleTest(unittest.TestCase):
             run_url="https://github.com/leehack/litert-lm-native/actions/runs/42",
             approval="publish",
             outcome="validated-for-publication",
-            release_tag="v0.17.0",
-            upstream_tag="v0.17.0",
+            release_tag=DEVELOPMENT_TAG,
+            upstream_tag=None,
             upstream_commit=UPSTREAM,
-            compatibility_tag="v0.17.0",
+            compatibility_tag=self.env["COMPATIBILITY_TAG"],
             native_commit=NATIVE,
-            candidate_artifact="release-candidate-v0.17.0-fixture-42",
+            candidate_artifact=f"release-candidate-{DEVELOPMENT_TAG}-fixture-42",
             release_metadata=state["release"],
         )
         for key, value in (
@@ -680,32 +819,44 @@ class DraftTagLifecycleTest(unittest.TestCase):
             if key:
                 self.assertEqual(self.writes(), [])
 
-    def prepare_full_candidate(self):
+    def prepare_full_candidate(
+        self, *, tag=DEVELOPMENT_TAG, upstream_tag="", prerelease=True
+    ):
+        compatibility_tag = upstream_tag or "v0.21.0"
+
         def check_ios_directory(path):
             self.assertEqual(path, fixture.package_release.BIN_DIR / "ios")
 
         def check_ios_archives(path):
-            self.assertEqual(path, fixture.package_release.DIST_DIR / "spm" / "v0.17.0")
+            self.assertEqual(path, fixture.package_release.DIST_DIR / "spm" / tag)
 
-        with patch.multiple(
-            fixture,
-            UPSTREAM_TAG="v0.17.0",
-            RELEASE_TAG="v0.17.0",
-            UPSTREAM_COMMIT=UPSTREAM,
-            NATIVE_COMMIT=NATIVE,
-        ), patch.object(
-            fixture.package_release,
-            "validate_ios_directory",
-            side_effect=check_ios_directory,
-        ) as validate_ios, patch.object(
-            fixture.package_release,
-            "validate_ios_archives",
-            side_effect=check_ios_archives,
-        ) as validate_archives:
+        with (
+            patch.multiple(
+                fixture,
+                UPSTREAM_TAG=upstream_tag,
+                RELEASE_TAG=tag,
+                UPSTREAM_COMMIT=UPSTREAM,
+                NATIVE_COMMIT=NATIVE,
+            ),
+            patch.object(
+                fixture.package_release,
+                "validate_ios_directory",
+                side_effect=check_ios_directory,
+            ) as validate_ios,
+            patch.object(
+                fixture.package_release,
+                "validate_ios_archives",
+                side_effect=check_ios_archives,
+            ) as validate_archives,
+        ):
             # These payloads are synthetic metadata fixtures, not Mach-O or ZIP
             # artifacts. Isolate real inspection here while checking that the
             # production manifest builder still invokes both selected guards.
-            manifest = fixture.generate_manifest()
+            manifest = fixture.generate_manifest(
+                official_upstream_assets=bool(upstream_tag),
+                compatibility_tag=compatibility_tag,
+            )
+            self.assertEqual(manifest["release"]["githubPrerelease"], prerelease)
             validate_ios.assert_called_once()
             validate_archives.assert_called_once()
             smoke = copy.deepcopy(manifest["realModelSmokes"][0])
@@ -722,9 +873,9 @@ class DraftTagLifecycleTest(unittest.TestCase):
                 arch="arm64",
                 library={"fileName": library["fileName"], "sha256": library["sha256"]},
             )
-            smoke["source"][
-                "runtimeReleaseAsset"
-            ] = "litert-lm-native-runtime-macos-arm64-v0.17.0.tar.gz"
+            smoke["source"]["runtimeReleaseAsset"] = (
+                f"litert-lm-native-runtime-macos-arm64-{tag}.tar.gz"
+            )
             manifest["realModelSmokes"].append(smoke)
             names = [
                 a["name"]
@@ -747,12 +898,12 @@ class DraftTagLifecycleTest(unittest.TestCase):
             run_url="https://github.com/leehack/litert-lm-native/actions/runs/42",
             approval="publish",
             outcome="prepared",
-            release_tag="v0.17.0",
-            upstream_tag="v0.17.0",
+            release_tag=tag,
+            upstream_tag=upstream_tag or None,
             upstream_commit=UPSTREAM,
-            compatibility_tag="v0.17.0",
+            compatibility_tag=compatibility_tag,
             native_commit=NATIVE,
-            candidate_artifact="release-candidate-v0.17.0-fixture-42",
+            candidate_artifact=f"release-candidate-{tag}-fixture-42",
         )
         (self.root / "candidate/release-result.json").write_text(json.dumps(result))
         self.assertEqual(len(manifest["platforms"]), 8)
@@ -763,10 +914,10 @@ class DraftTagLifecycleTest(unittest.TestCase):
         self,
     ):
         self.prepare_full_candidate()
-        qualification = workflow_step(
+        qualification = self.release_step(
             "Validate same-run candidate before any publication mutation"
         )
-        promotion = workflow_step("Validate draft and promote it")
+        promotion = self.release_step("Validate draft and promote it")
         result = self.run_shell(
             qualification + "\n" + self.writer + "\n" + promotion, fail_promotion=True
         )
@@ -803,7 +954,7 @@ class DraftTagLifecycleTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.state["calls"] = []
         self.state["ref"]["object"]["sha"] = "c" * 40
-        result = self.run_shell(workflow_step("Validate draft and promote it"))
+        result = self.run_shell(self.release_step("Validate draft and promote it"))
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.writes(), [])
 
@@ -914,11 +1065,16 @@ class SyntheticCandidateFixtureTest(unittest.TestCase):
             (case.root / "candidate/release").mkdir(parents=True)
             real_ios_guard = fixture.package_release.validate_ios_directory
             real_archive_guard = fixture.package_release.validate_ios_archives
-            with patch("ios_runtime_policy.shutil.which", return_value=None), patch(
-                "ios_runtime_policy.subprocess.run",
-                side_effect=AssertionError("Synthetic fixture invoked Apple tools"),
+            with (
+                patch("ios_runtime_policy.shutil.which", return_value=None),
+                patch(
+                    "ios_runtime_policy.subprocess.run",
+                    side_effect=AssertionError("Synthetic fixture invoked Apple tools"),
+                ),
             ):
-                manifest = case.prepare_full_candidate()
+                manifest = case.prepare_full_candidate(
+                    tag=STABLE_TAG, upstream_tag=STABLE_TAG, prerelease=False
+                )
             self.assertEqual(len(manifest["platforms"]), 8)
             self.assertEqual(len(manifest["realModelSmokes"]), 3)
             self.assertEqual(manifest["upstream"]["compatibilityTag"], "v0.17.0")

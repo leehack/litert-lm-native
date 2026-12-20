@@ -37,7 +37,12 @@ on:
           - prepare-only
           - publish
       candidate_source:
-        description: 'Optional exact preparation JSON: runId, runAttempt, artifactId, digest; empty rebuilds'
+        description: 'Exact preparation JSON: runId, runAttempt, artifactId, digest; required for stable publication'
+        required: false
+        default: ""
+        type: string
+      ios_gpu_device_evidence:
+        description: "Digest-bound physical iOS GPU receipt JSON; required for stable publication"
         required: false
         default: ""
         type: string
@@ -68,6 +73,7 @@ permissions:
 
 env:
   CANDIDATE_SOURCE: ${{ inputs.candidate_source }}
+  IOS_GPU_DEVICE_EVIDENCE: ${{ inputs.ios_gpu_device_evidence }}
   RELEASE_TAG: ${{ inputs.release_tag }}
   UPSTREAM_TAG: ${{ inputs.upstream_tag }}
   UPSTREAM_COMMIT: ${{ inputs.upstream_commit }}
@@ -133,6 +139,7 @@ jobs:
             test "$PUBLICATION_APPROVAL" = publish
             PYTHONPATH=tools python3 -c 'import os; from candidate_promotion import parse_source; parse_source(os.environ["CANDIDATE_SOURCE"])'
           fi
+          python3 tools/device_evidence.py --check-policy
           if ! git merge-base --is-ancestor "$NATIVE_COMMIT" origin/main; then
             echo "::error::Native commit must be merged into main before release preparation"
             exit 1
@@ -315,7 +322,10 @@ jobs:
   runtime-matrix:
     name: Prepare runtime matrix
     needs: preflight
-    if: inputs.candidate_source == ''
+    if: >-
+      inputs.candidate_source == '' &&
+      (inputs.publication_approval == 'prepare-only' ||
+       needs.preflight.outputs.channel == 'development')
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -665,6 +675,7 @@ jobs:
       inputs.publication_approval == 'publish' &&
       needs.preflight.result == 'success' &&
       ((inputs.candidate_source == '' &&
+        needs.preflight.outputs.channel == 'development' &&
         needs.runtime-matrix.result == 'success' &&
         needs.build-upstream-runtime.result == 'success' &&
         needs.package.result == 'success' &&
@@ -855,6 +866,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          device_evidence_args=()
+          if [ -n "${IOS_GPU_DEVICE_EVIDENCE:-}" ]; then
+            device_evidence_args+=(--ios-gpu-device-evidence "$IOS_GPU_DEVICE_EVIDENCE")
+          fi
           mkdir -p published-release-check
           release_id="$(jq -r .id draft-release.json)"
           python3 tools/reconcile_release_tag.py --mode release \
@@ -922,6 +937,7 @@ jobs:
           if [ "$(jq -r .action published-release-check/publication-plan.json)" = \
             verify-published ]; then
             python3 tools/validate_release_result.py \
+              "${device_evidence_args[@]}" \
               --result published-release-check/existing-release-result.json \
               --manifest published-release-check/manifest.json \
               --release-metadata published-release-check/release.json \
@@ -942,6 +958,7 @@ jobs:
             preparation_args+=(--preparation candidate/promotion.json)
           fi
           python3 tools/release_result.py \
+            "${device_evidence_args[@]}" \
             "${preparation_args[@]}" \
             --manifest published-release-check/manifest.json \
             --correlation-id "$CORRELATION_ID" \
@@ -1012,6 +1029,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          device_evidence_args=()
+          if [ -n "${IOS_GPU_DEVICE_EVIDENCE:-}" ]; then
+            device_evidence_args+=(--ios-gpu-device-evidence "$IOS_GPU_DEVICE_EVIDENCE")
+          fi
           result=published-release-check/release-result.json
           if [ -f published-release-check/existing-release-result.json ]; then
             result=published-release-check/existing-release-result.json
@@ -1020,6 +1041,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" \
             > published-release-check/published-release.json
           python3 tools/validate_release_result.py \
+            "${device_evidence_args[@]}" \
             --result "$result" \
             --manifest published-release-check/manifest.json \
             --release-metadata published-release-check/published-release.json \

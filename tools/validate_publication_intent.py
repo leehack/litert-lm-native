@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 
+from device_evidence import validate_evidence_policy
 from release_result import build_result
 
 
@@ -26,6 +27,7 @@ def validate_context(env: dict[str, str]) -> None:
         )
     if not env.get("GITHUB_SHA") or env["GITHUB_SHA"] != env.get("NATIVE_COMMIT"):
         raise ValueError("publication native commit must equal dispatch SHA")
+    validate_evidence_policy(env)
 
 
 def validate_candidate(result: dict, manifest: dict, env: dict[str, str]) -> None:

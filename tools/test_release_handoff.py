@@ -1,6 +1,7 @@
 from __future__ import annotations
 import unittest
 from release_handoff import handoff
+from test_device_evidence import receipt
 
 
 class ReleaseHandoffTest(unittest.TestCase):
@@ -57,6 +58,27 @@ class ReleaseHandoffTest(unittest.TestCase):
         self.assertFalse(preview["timingSnapshot"]["final"])
         self.assertIn("--litert-lm-tag v0.17.0-8 --dry-run", summary)
         self.assertIn("CPU model evidence does not qualify GPU", summary)
+
+    def test_handoff_records_attached_evidence_only(self):
+        summary, preview = handoff(self.result, self.manifest, self.digest, [])
+        self.assertEqual(
+            preview["qualificationLimits"]["iosGpuDeviceEvidence"], "not-attached"
+        )
+        self.assertNotIn("Physical iOS GPU device evidence", summary)
+        self.assertNotIn("iosGpuDeviceEvidence", preview)
+        evidence = receipt()
+        self.result["validation"] = dict(iosGpuDeviceEvidence=evidence)
+        summary, preview = handoff(self.result, self.manifest, self.digest, [])
+        self.assertEqual(preview["iosGpuDeviceEvidence"], evidence)
+        self.assertEqual(
+            preview["qualificationLimits"]["iosGpuDeviceEvidence"], "attached"
+        )
+        self.assertFalse(preview["deviceQualified"])
+        self.assertIn("### Physical iOS GPU device evidence", summary)
+        self.assertIn("17/17", summary)
+        for field, value in evidence.items():
+            if not field.endswith("Cases"):
+                self.assertIn(value, summary)
 
     def test_manifest_byte_and_source_mismatches_rejected(self):
         with self.assertRaises(ValueError):
