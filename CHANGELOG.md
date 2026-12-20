@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Export a versioned tool-call constraint probe that checks the loaded model, tool declarations and choice before enabling constrained decoding ([llamadart#2996](https://github.com/leehack/llamadart/issues/2996)).
 - Require candidate promotion and a digest-bound physical iOS GPU (`chat-litert-gpu`) device-evidence receipt before publishing stable or stable-rebuild releases (#175).
 - Carry the upstream ML Drift initialization fix for fp16 GPU engine creation on Apple10 iPhones (#175).
 

@@ -42,6 +42,14 @@ class LiteRtLmSymbolsTest(unittest.TestCase):
         self.assertTrue(set(V1_2_C_API_SYMBOLS).issubset(v0210_symbols))
         self.assertEqual(required_c_api_symbols("v0.21.0-1"), v0210_symbols)
 
+    def test_tool_constraint_probe_exports_start_at_v0210(self) -> None:
+        probe_exports = {
+            b"litert_lm_native_tool_constraint_probe_abi_version",
+            b"litert_lm_native_probe_tool_call_constraint",
+        }
+        self.assertTrue(probe_exports.isdisjoint(required_bridge_symbols("v0.20.2")))
+        self.assertTrue(probe_exports.issubset(required_bridge_symbols("v0.21.0")))
+
     def test_asr_bridge_symbols_start_at_v016(self) -> None:
         v015_symbols = required_bridge_symbols("v0.15.0-native.3")
         v016_symbols = required_bridge_symbols("v0.16.0")

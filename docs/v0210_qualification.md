@@ -44,6 +44,19 @@ to fix the Android 10 load failure in
 the API note, Bionic versions, unwinder visibility and NDK symbol closure.
 The rebuild requires fresh runtime qualification.
 
+## Tool-call constraint probe rebuild
+
+The planned v0.21.0-3 rebuild adds the owner [tool-call constraint probe](../README.md#tool-call-constraint-probe)
+with ABI version 1. It uses upstream conversation config, model processors and
+LLGuidance at the v0.21.0 source pin.
+
+Desktop CI checks both probe exports and runs the CPU probe on the pinned
+Qwen3-0.6B model. It requires Unimplemented for valid default, auto and required
+choices, and InvalidArgument for malformed declarations or choices. The macOS
+Gemma 4 E2B CPU control requires Ok for valid declarations in auto and required
+mode, and InvalidArgument for an invalid tool name or a malformed entry among
+valid tools.
+
 ## C API 1.2 admission
 
 `required_c_api_symbols` adds, from `v0.21.0`:

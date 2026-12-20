@@ -74,6 +74,11 @@ NPU_RESOLVED_SETTINGS_SYMBOLS = [
     b"litert_lm_native_npu_preflight_with_settings",
 ]
 
+TOOL_CONSTRAINT_PROBE_SYMBOLS = [
+    b"litert_lm_native_tool_constraint_probe_abi_version",
+    b"litert_lm_native_probe_tool_call_constraint",
+]
+
 ENGINE_SLOT_SYMBOLS = [
     b"litert_lm_native_engine_slot_abi_version",
     b"litert_lm_native_engine_slot_create",
@@ -256,6 +261,8 @@ def required_bridge_symbols(upstream_tag: str) -> list[bytes]:
         symbols.extend(NPU_PLACEMENT_SYMBOLS)
         symbols.extend(NPU_TURN_PROGRESS_SYMBOLS)
         symbols.extend(NPU_RESOLVED_SETTINGS_SYMBOLS)
+    if is_at_least(upstream_tag, (0, 21, 0)):
+        symbols.extend(TOOL_CONSTRAINT_PROBE_SYMBOLS)
     if uses_c_api_v1(upstream_tag):
         symbols.extend(ENGINE_SLOT_SYMBOLS)
     if has_asr_bridge(upstream_tag):

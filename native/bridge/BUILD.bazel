@@ -328,6 +328,7 @@ cc_binary(
         ":litert_lm_asr_bridge",
         ":engine_slot",
         ":npu_placement",
+        ":tool_constraint_probe",
         "//c:engine",
     ] + CAPABILITIES_DEPS,
 )
@@ -340,6 +341,7 @@ cc_binary(
         ":litert_lm_asr_bridge",
         ":engine_slot",
         ":npu_placement",
+        ":tool_constraint_probe",
         "//c:engine",
     ] + CAPABILITIES_DEPS,
 )
@@ -352,6 +354,7 @@ cc_binary(
         ":litert_lm_asr_bridge",
         ":engine_slot",
         ":npu_placement",
+        ":tool_constraint_probe",
         "//c:engine",
     ] + CAPABILITIES_DEPS,
 )
@@ -385,5 +388,50 @@ cc_test(
         "@ml_drift//ml_drift/webgpu:execution_environment",
         "@ml_drift//ml_drift/webgpu:inference_context",
         "@ml_drift//ml_drift/webgpu:spatial_tensor",
+    ],
+)
+
+cc_library(
+    name = "tool_constraint_probe",
+    srcs = ["tool_constraint_probe.cc"],
+    hdrs = [
+        "tool_constraint_probe.h",
+        "tool_constraint_probe_internal.h",
+    ],
+    alwayslink = True,
+    deps = [
+        "//c:conversation_internal",
+        "//c:engine",
+        "//c:engine_headers",
+        "//c:engine_internal",
+        "//c:error_reporter",
+        "//c:error_reporter_internal",
+        "//runtime/components:prompt_template",
+        "//runtime/components/constrained_decoding:constraint",
+        "//runtime/components/constrained_decoding:tool_choice",
+        "//runtime/conversation",
+        "//runtime/conversation:io_types",
+        "//runtime/conversation/model_data_processor",
+        "//runtime/conversation/model_data_processor:model_data_processor_factory",
+        "//runtime/engine:engine_settings",
+        "@com_google_absl//absl/functional:function_ref",
+        "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:statusor",
+        "@com_google_absl//absl/status:status_macros",
+        "@com_google_absl//absl/strings",
+        "@nlohmann_json//:json",
+    ],
+)
+
+cc_test(
+    name = "tool_constraint_probe_test",
+    srcs = ["tool_constraint_probe_test.cc"],
+    deps = [
+        ":tool_constraint_probe",
+        "//c:error_reporter",
+        "//runtime/components/constrained_decoding:tool_choice",
+        "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:statusor",
+        "@com_google_googletest//:gtest_main",
     ],
 )
