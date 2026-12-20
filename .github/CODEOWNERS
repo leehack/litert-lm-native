@@ -19,4 +19,6 @@
 /tools/tensorflow_shell_patch.py @leehack
 /tools/stream_usage_patch.py @leehack
 /native/bridge/stream_usage_v021.patch @leehack
+/tools/litert_lm_tool_constraint_probe_smoke.py @leehack
+/native/bridge/tool_constraint_probe* @leehack
 /tools/litert_lm_usage_smoke.py @leehack

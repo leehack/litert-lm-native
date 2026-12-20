@@ -53,6 +53,8 @@ jobs:
             tools/test_gpu_environment_teardown.py \
             tools/litert_lm_symbols.py \
             tools/fetch_litert_lm_asr_smoke_assets.py \
+            tools/litert_lm_tool_constraint_probe_smoke.py \
+            tools/test_litert_lm_tool_constraint_probe_smoke.py \
             tools/litert_lm_asr_smoke.py \
             tools/prebuilt_overrides.py \
             tools/windows_dxc.py \

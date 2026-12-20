@@ -432,6 +432,31 @@ Unicode are unchanged. A top-level `x-guidance.whitespace_pattern` or
 policy, including unlimited whitespace; regex and Lark constraints are unchanged.
 This bounds formatting, not arbitrary schema size or model completion time.
 
+### Tool-call constraint probe
+
+The planned v0.21.0-3 runtime exposes
+`litert_lm_native_tool_constraint_probe_abi_version` (ABI 1) and
+`litert_lm_native_probe_tool_call_constraint`. The probe checks whether an
+existing engine can compile and instantiate an active constraint for the
+supplied tools and tool choice without creating a session or running inference.
+Consumers should check both exports and the ABI before calling it and check
+the returned status before enabling constrained tool calling.
+
+Pass a nonempty JSON array of function declarations. Each entry is either
+`{"type":"function","function":{"name":"..."}}` or a flat `{"name":"..."}`
+declaration. Names must be nonempty and unique. A flat declaration cannot
+contain the wrapper keys `type` or `function`. Pass NULL for the model default,
+or JSON for `"auto"`, `"required"`, a forced function, or an `allowed_tools`
+choice with mode `"auto"` or `"required"`. The probe rejects `"none"`.
+
+Status 0 means an active tool-call constraint was created. Unsupported
+processors return Unimplemented (12). A successful compilation that yields no
+active constraint returns FailedPrecondition (9). Other errors, including
+InvalidArgument (3) for malformed inputs, are available through
+`litert_lm_get_last_error_message` on the calling thread. The probe checks the
+runtime's tool grammar for these inputs. Full JSON Schema support is outside
+this contract.
+
 ### Bridge callback-copy failures
 
 Probe `stream_proxy_allocation_failure_abi_version()` and require version 1
