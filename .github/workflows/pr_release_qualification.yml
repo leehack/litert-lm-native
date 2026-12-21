@@ -589,6 +589,26 @@ jobs:
           python3 tools/litert_lm_tool_constraint_probe_smoke.py \
             --library "bin/${{ matrix.platform }}/${{ matrix.arch }}/$library" \
             --model qwen-smoke-assets/Qwen3-0.6B.litertlm
+      - name: Verify supported tool-call constraints with FunctionGemma
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          PYTHONPATH=tools python3 - <<'PY'
+          from pathlib import Path
+          from download_utils import download_to_path
+
+          download_to_path(
+              "https://huggingface.co/litert-community/functiongemma-mobile-actions_q8_ekv1024.litertlm/"
+              "resolve/b524a1d4b1f9178f9128789c1afdbe5c1c8df017/mobile-actions_q8_ekv1024.litertlm",
+              Path("functiongemma-smoke-assets/mobile-actions.litertlm"),
+              headers={"User-Agent": "litert-lm-native-qualification"},
+              expected_sha256="92109695f911d1872fa8ae07c1e3ff0ed70f2c3d1690d410ec6db8587c2ab409",
+          )
+          PY
+          python3 tools/litert_lm_tool_constraint_probe_smoke.py \
+            --library "bin/macos/${{ matrix.arch }}/libLiteRtLm.dylib" \
+            --model functiongemma-smoke-assets/mobile-actions.litertlm \
+            --expect-supported
       - name: Require the CPU backend to honour num_threads
         shell: bash
         run: |

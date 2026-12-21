@@ -53,9 +53,10 @@ LLGuidance at the v0.21.0 source pin.
 Desktop CI checks both probe exports and runs the CPU probe on the pinned
 Qwen3-0.6B model. It requires Unimplemented for valid default, auto and required
 choices, and InvalidArgument for malformed declarations or choices. The macOS
-Gemma 4 E2B CPU control requires Ok for valid declarations in auto and required
-mode, and InvalidArgument for an invalid tool name or a malformed entry among
-valid tools.
+PR qualification job also runs the supported smoke on checksum-pinned
+FunctionGemma 270M. It requires Ok for valid default, auto and required choices,
+and InvalidArgument when a forced choice names an undeclared tool. The local
+Gemma 4 E2B CPU control exercises the same cases.
 
 ## C API 1.2 admission
 

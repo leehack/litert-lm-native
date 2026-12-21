@@ -83,9 +83,8 @@ ParseProbeToolChoice(const char *tool_choice_json) {
   return std::move(args.tool_choice);
 }
 
-absl::StatusOr<bool> CompileToolConstraint(Engine &engine,
-                                           const JsonPreface &preface,
-                                           std::optional<ToolChoice> choice) {
+absl::StatusOr<bool> CompileEngineToolConstraint(
+    Engine &engine, const JsonPreface &preface, std::optional<ToolChoice> choice) {
   // An empty override lets the probe select the model's processor even when the
   // bundle does not supply a prompt template. A grammar needs no rendering.
   ABSL_ASSIGN_OR_RETURN(auto config,
@@ -101,16 +100,22 @@ absl::StatusOr<bool> CompileToolConstraint(Engine &engine,
                                &engine.GetTokenizer(),
                                config.GetSessionConfig().GetStopTokenIds(),
                                config.constrained_decoding_enabled()));
+  return CompileToolConstraint(*processor, preface, std::move(choice));
+}
+
+} // namespace
+
+absl::StatusOr<bool> CompileToolConstraint(const ModelDataProcessor &processor,
+                                           const JsonPreface &preface,
+                                           std::optional<ToolChoice> choice) {
   auto constraint =
-      choice ? processor->CreateConstraint(preface.tools, std::move(choice))
-             : processor->CreateConstraint(preface.tools);
+      choice ? processor.CreateConstraint(preface.tools, std::move(choice))
+             : processor.CreateConstraint(preface.tools);
   if (!constraint.ok()) {
     return constraint.status();
   }
   return *constraint != nullptr;
 }
-
-} // namespace
 
 absl::Status ProbeToolCallConstraint(
     const char *tools_json, const char *tool_choice_json,
@@ -154,7 +159,7 @@ litert_lm_native_probe_tool_call_constraint(LiteRtLmEngine *engine,
       tools_json, tool_choice_json,
       [&](const litert::lm::JsonPreface &preface,
           std::optional<litert::lm::ToolChoice> choice) {
-        return litert::lm::native::CompileToolConstraint(
+        return litert::lm::native::CompileEngineToolConstraint(
             *engine->engine, preface, std::move(choice));
       }));
 }

@@ -430,6 +430,7 @@ cc_test(
         ":tool_constraint_probe",
         "//c:error_reporter",
         "//runtime/components/constrained_decoding:tool_choice",
+        "//runtime/conversation/model_data_processor",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:statusor",
         "@com_google_googletest//:gtest_main",
