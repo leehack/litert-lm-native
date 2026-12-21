@@ -73,6 +73,10 @@ def run_cases(api: CApi, probe, engine: int, expect_supported: bool) -> None:
             ("bad tool name", b'[{"name":"bad tool name"}]', b'"auto"', INVALID_ARGUMENT),
             ("forced missing tool", TOOLS,
              b'{"type":"function","function":{"name":"missing"}}', INVALID_ARGUMENT),
+            ("allowed missing tool", TOOLS,
+             b'{"type":"allowed_tools","allowed_tools":{"mode":"required",'
+             b'"tools":[{"type":"function","function":{"name":"missing"}}]}}',
+             INVALID_ARGUMENT),
         ])
     clear_error = api.library.litert_lm_clear_last_error
     clear_error.argtypes = []
