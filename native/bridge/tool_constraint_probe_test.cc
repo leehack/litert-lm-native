@@ -1,16 +1,20 @@
 #include "bridge/tool_constraint_probe.h"
 
+#include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "bridge/tool_constraint_probe_internal.h"
 #include "c/error_reporter.h"
-#include "runtime/components/constrained_decoding/tool_choice.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "runtime/components/constrained_decoding/tool_choice.h"
+#include "runtime/conversation/model_data_processor/model_data_processor.h"
 
 namespace litert::lm::native {
 namespace {
@@ -25,6 +29,35 @@ class MockConstraintCompiler {
 public:
   MOCK_METHOD(absl::StatusOr<bool>, Compile,
               (const JsonPreface &, std::optional<ToolChoice>));
+};
+
+class RecordingConstraintProcessor : public ModelDataProcessor {
+public:
+  using ModelDataProcessor::CreateConstraint;
+
+  absl::StatusOr<std::vector<InputData>>
+  ToInputDataVector(const std::string &, const nlohmann::ordered_json &,
+                    const DataProcessorArguments &) const override {
+    return absl::UnimplementedError("Not used by the probe.");
+  }
+
+  absl::StatusOr<Message>
+  ToMessage(const Responses &, const DataProcessorArguments &) const override {
+    return absl::UnimplementedError("Not used by the probe.");
+  }
+
+  absl::Status CloneState(const ModelDataProcessor &) override {
+    return absl::UnimplementedError("Not used by the probe.");
+  }
+
+  absl::StatusOr<std::unique_ptr<Constraint>>
+  CreateConstraint(const nlohmann::ordered_json &,
+                   std::optional<ToolChoice> choice) const override {
+    received_choice = std::move(choice);
+    return absl::InvalidArgumentError("Forced tool is missing.");
+  }
+
+  mutable std::optional<ToolChoice> received_choice;
 };
 
 TEST(ToolConstraintProbeTest, NullEngineReportsInvalidArgument) {
@@ -130,6 +163,21 @@ TEST(ToolConstraintProbeTest, AcceptsAnActiveConstraintForAllowedTools) {
         return true;
       });
   EXPECT_TRUE(status.ok()) << status;
+}
+
+TEST(ToolConstraintProbeTest, ForwardsForcedToolChoiceToProcessor) {
+  RecordingConstraintProcessor processor;
+  const auto status = ProbeToolCallConstraint(
+      kTool, R"({"type":"function","function":{"name":"missing"}})",
+      [&](const JsonPreface &preface, std::optional<ToolChoice> choice) {
+        return CompileToolConstraint(processor, preface, std::move(choice));
+      });
+  ASSERT_TRUE(processor.received_choice.has_value());
+  const auto *forced =
+      std::get_if<ToolChoice::ForcedFunction>(&processor.received_choice->choice);
+  ASSERT_THAT(forced, NotNull());
+  EXPECT_EQ(forced->name, "missing");
+  EXPECT_EQ(status.code(), absl::StatusCode::kInvalidArgument);
 }
 
 TEST(ToolConstraintProbeTest, RejectsNullConstraint) {

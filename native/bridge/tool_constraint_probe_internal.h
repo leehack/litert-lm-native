@@ -9,7 +9,15 @@
 #include "runtime/components/constrained_decoding/tool_choice.h"
 #include "runtime/conversation/io_types.h"
 
-namespace litert::lm::native {
+namespace litert::lm {
+
+class ModelDataProcessor;
+
+namespace native {
+
+absl::StatusOr<bool> CompileToolConstraint(const ModelDataProcessor &processor,
+                                           const JsonPreface &preface,
+                                           std::optional<ToolChoice> choice);
 
 absl::Status ProbeToolCallConstraint(
     const char *tools_json, const char *tool_choice_json,
@@ -17,6 +25,7 @@ absl::Status ProbeToolCallConstraint(
                                            std::optional<ToolChoice>)>
         compile);
 
-} // namespace litert::lm::native
+} // namespace native
+} // namespace litert::lm
 
 #endif // LITERT_LM_NATIVE_TOOL_CONSTRAINT_PROBE_INTERNAL_H_
