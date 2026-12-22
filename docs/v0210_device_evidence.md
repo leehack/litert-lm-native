@@ -311,6 +311,38 @@ and explicitly pulled their stdout for output grading.
 [GPU receipts](https://console.cloud.google.com/storage/browser/llamadart-cuda-qa-20260916-devicerun/automation/sessions/session-701a5829-dc07-4e4c-81b3-620889babac5/).
 [NPU receipts](https://console.cloud.google.com/storage/browser/llamadart-cuda-qa-20260916-devicerun/automation/sessions/session-fd31c037-ebbd-4bb3-b1d9-6f51ee98bf15/).
 
+### Galaxy S24 Qwen3 on published v0.21.0-3
+
+The [DDP receipt](https://console.cloud.google.com/storage/browser/llamadart-cuda-qa-20260916-devicerun/automation/sessions/session-8c323a48-442d-40b2-a101-a93ccb6c66ba/)
+records `e1q-36` (`SM-S921U1`, Android 16 `S921U1UES4CYJ1`, Adreno 750).
+The published Android arm64 archive SHA-256 is
+`4c19d39846d246237ed86fd4407b283076d444d48d56f5bd66a95203c28a1af2`.
+The device verified `libLiteRtLm.so` SHA-256
+`f95073851d1e07a90f26f4146585a88e5fab8f5698716f694ff1fed4c45fb9b1`
+and `libwebgpu_dawn.so` SHA-256
+`7282aacdb076ce89f0c9d93107a145b991b99eb1dfbd5b5746dd0d99466ab3c3`.
+
+- The corrected Qwen3-0.6B bundle (`c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108`)
+  selected hardware OpenCL on the Adreno 750, returned `4` with finish
+  reason `stop`, and exited 0.
+- With `LITERT_DISABLE_OPENCL=1`, LiteRT logged that it disabled OpenCL in
+  its GPU environment, but the ML Drift delegate still initialized its
+  OpenCL API from serialized data and returned `4`. The setting could not
+  force WebGPU on this device. WebGPU fallback remains unverified. The
+  session is marked FAILED because the driver expected this case to be
+  refused.
+- The legacy bundle (`555579ff2f4fd13379abe69c1c3ab5200f7338bc92471557f1d6614a6e5ab0b4`)
+  also ran with `LITERT_DISABLE_OPENCL=1`. The Android GPU safety guard
+  refused it before engine creation with `FAILED_PRECONDITION` (status 9,
+  probe exit 1).
+
+The published pin includes the WebGPU storage binding limit check for INT8
+weights
+([LiteRT `89c041f5`](https://github.com/google-ai-edge/LiteRT/commit/89c041f5))
+and disables SPIR-V reconvergence mode for Qualcomm Vulkan to avoid the
+shader compiler crash
+([ml-drift `3629be90`](https://github.com/google-ai-edge/ml-drift/commit/3629be90)).
+
 ## DDP iOS XCTest
 
 Ran llamadart's maintained `chat-litert-gpu` XCTest from
