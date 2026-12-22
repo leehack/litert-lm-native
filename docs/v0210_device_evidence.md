@@ -328,13 +328,28 @@ and `libwebgpu_dawn.so` SHA-256
 - With `LITERT_DISABLE_OPENCL=1`, LiteRT logged that it disabled OpenCL in
   its GPU environment, but the ML Drift delegate still initialized its
   OpenCL API from serialized data and returned `4`. The setting could not
-  force WebGPU on this device. WebGPU fallback remains unverified. The
-  session is marked FAILED because the driver expected this case to be
-  refused.
+  force WebGPU on this device. The session is marked FAILED because the
+  driver expected this case to be refused.
 - The legacy bundle (`555579ff2f4fd13379abe69c1c3ab5200f7338bc92471557f1d6614a6e5ab0b4`)
   also ran with `LITERT_DISABLE_OPENCL=1`. The Android GPU safety guard
   refused it before engine creation with `FAILED_PRECONDITION` (status 9,
   probe exit 1).
+
+To reach WebGPU, a debug app without the `libOpenCL.so` manifest entry ran the
+corrected bundle through llamadart `31e4d8e48` on `e1q-36` and `sc-51e-36`
+(`SM-S921U1` and `SC-51E`), GPU first and GPU after CPU
+([GPU first](https://console.cloud.google.com/storage/browser/llamadart-cuda-qa-20260916-devicerun/automation/sessions/session-9a2f5caf-5731-49c7-a448-46198104814b/),
+[CPU then GPU](https://console.cloud.google.com/storage/browser/llamadart-cuda-qa-20260916-devicerun/automation/sessions/session-2030c6e9-cb1c-454b-95f0-13db6b43f67c/)).
+
+- All four GPU attempts selected the Adreno 750 Vulkan adapter with no OpenCL
+  initialization, then refused to create the engine with a catchable error
+  that suggests the CPU backend. No text was generated and nothing crashed.
+- The log gives the cause: the model needs a 155,582,464-byte buffer and this
+  GPU allows 134,217,728 bytes. The error returned to the caller does not
+  include it.
+- The sessions are marked FAILED because the test rethrows the refusal.
+- WebGPU output on this GPU was not checked on v0.21.0-3. Gemma 4 E2B passed
+  there on v0.19.1-5.
 
 The published pin includes the WebGPU storage binding limit check for INT8
 weights

@@ -239,9 +239,9 @@ keep bundled protobuf private to the runtime link. See the
 The v0.20 source candidate conservatively refuses the exact Qwen3-0.6B fixture
 on the documented Adreno 750 driver tuple, and when this fixture's GPU safety
 facts are unavailable or ambiguous. It returns an actionable CPU remedy before
-engine creation. This source guard still needs current-candidate device
-qualification; it does not repair the opaque GPU delegate or close owner #51.
-This qualification baseline
+engine creation. A Galaxy S24 running v0.21.0-3 [confirmed the
+refusal](docs/v0210_device_evidence.md#galaxy-s24-qwen3-on-published-v0210-3).
+The guard does not repair the GPU delegate. This qualification baseline
 does not publish a release or move downstream pins. The iOS accelerator path
 patch applies to both the v0.17 and v0.18 LiteRT registry layouts, preserving
 the framework path and the newer upstream framework-name fallback. See the
