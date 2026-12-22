@@ -575,6 +575,8 @@ def build_runtime(
     upstream_tag: str,
     jobs: str | None,
     upstream_ref: str | None = None,
+    *,
+    test_tool_constraint_probe: bool = False,
 ) -> Path:
     require_source_build(upstream_tag)
     verify_carried_dependency_pins(source_root, upstream_tag, platform)
@@ -659,6 +661,9 @@ def build_runtime(
             ], source_root, capture_output=True)
             verify_executor_compile_actions(result.stdout)
         run([*startup, "build", *options, bazel_target], source_root)
+        if test_tool_constraint_probe:
+            run([*startup, "test", *options, "--test_output=errors",
+                 "//bridge:tool_constraint_probe_test"], source_root)
     verify_xnnpack_postimages(source_root)
     verify_litert_carry_postimages(source_root, npu=platform == "android")
     repository = (source_root / "bazel-out").resolve().parents[2] / "external" / "ml_drift"
@@ -1029,6 +1034,11 @@ def main() -> int:
     parser.add_argument("--arch", required=True)
     parser.add_argument("--source-root", type=Path)
     parser.add_argument("--jobs")
+    parser.add_argument(
+        "--test-tool-constraint-probe",
+        action="store_true",
+        help="Run the bridge probe test with the runtime's Bazel configuration.",
+    )
     args = parser.parse_args()
     upstream_ref = args.upstream_ref or args.upstream_tag
     require_source_build(args.upstream_tag)
@@ -1049,6 +1059,7 @@ def main() -> int:
             args.upstream_tag,
             args.jobs,
             upstream_ref,
+            test_tool_constraint_probe=args.test_tool_constraint_probe,
         )
         validate_runtime(output, args.platform, args.upstream_tag, args.arch)
         stage_runtime(output, args.platform, args.arch)
@@ -1083,6 +1094,7 @@ def main() -> int:
             args.upstream_tag,
             args.jobs,
             upstream_ref,
+            test_tool_constraint_probe=args.test_tool_constraint_probe,
         )
         validate_runtime(output, args.platform, args.upstream_tag, args.arch)
         stage_runtime(output, args.platform, args.arch)

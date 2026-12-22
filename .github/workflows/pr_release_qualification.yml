@@ -242,12 +242,16 @@ jobs:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
           BAZEL_OUTPUT_USER_ROOT: ${{ matrix.bazel_output_root }}
         run: |
+          test_args=()
+          if [ "${{ matrix.platform }}" = macos ] && [ "${{ matrix.arch }}" = arm64 ]; then
+            test_args+=(--test-tool-constraint-probe)
+          fi
           python3 tools/build_upstream_runtime.py \
             --upstream-tag "$QUALIFICATION_UPSTREAM_TAG" \
             --upstream-ref "$QUALIFICATION_UPSTREAM_COMMIT" \
             --platform "${{ matrix.platform }}" \
             --arch "${{ matrix.arch }}" \
-            --jobs "${{ matrix.jobs }}"
+            --jobs "${{ matrix.jobs }}" "${test_args[@]}"
 
       - name: Fetch pinned ASR smoke assets
         if: >-
