@@ -9,7 +9,12 @@ import subprocess
 from pathlib import Path
 
 from android_api_floor import validate_android_api_floor
-from android_protobuf_policy import requires_private_protobuf, validate_android_protobuf_isolation
+from elf_symbol_visibility_policy import (
+    ELF_PLATFORMS,
+    validate_android_static_gpu_samplers,
+    validate_compatibility_tag,
+    validate_elf_symbol_visibility,
+)
 from ios_runtime_policy import provider_free_ios, validate_ios_directory, validate_ios_archives
 from ios_framework_metadata import validate_framework_metadata
 from runtime_dependency_utils import (
@@ -23,7 +28,6 @@ from runtime_dependency_utils import (
 )
 from litert_lm_symbols import (
     ANDROID_OPENCL_SAMPLER_SYMBOLS,
-    android_static_gpu_sampler_symbols,
     is_at_least,
     APPLE_METAL_ACCELERATOR_SYMBOLS,
     APPLE_METAL_SAMPLER_SYMBOLS,
@@ -90,7 +94,7 @@ def newest_glibc_requirement(library: Path) -> tuple[int, ...] | None:
 
 
 def validate_elf_dependencies(root: Path, upstream_tag: str) -> int:
-    requires_private_protobuf(upstream_tag)
+    validate_compatibility_tag(upstream_tag)
     checked = 0
     errors: list[str] = []
     for library in iter_elf_libraries(root):
@@ -115,6 +119,11 @@ def validate_elf_dependencies(root: Path, upstream_tag: str) -> int:
                     f"{library.relative_to(root).as_posix()} needs {needed}, "
                     "but it is missing from the same runtime directory."
                 )
+        if platform in ELF_PLATFORMS and library.name == "libLiteRtLm.so":
+            try:
+                validate_elf_symbol_visibility(library, platform, upstream_tag)
+            except RuntimeError as error:
+                errors.append(str(error))
         if platform == "android":
             try:
                 validate_android_api_floor(
@@ -140,8 +149,7 @@ def validate_elf_dependencies(root: Path, upstream_tag: str) -> int:
             ):
                 errors.append(
                     f"{library.relative_to(root).as_posix()} is missing the "
-                    "ELF DF_1_GLOBAL flag required by dlopened LiteRT GPU "
-                    "sampler plugins."
+                    "ELF DF_1_GLOBAL flag required by the Android loader contract."
                 )
             if library.name == "libLiteRtLm.so":
                 if is_at_least(upstream_tag, (0, 20, 0)):
@@ -157,18 +165,9 @@ def validate_elf_dependencies(root: Path, upstream_tag: str) -> int:
                                 f"absent from {dawn.name}: {', '.join(missing_dawn)}"
                             )
                 try:
-                    validate_android_protobuf_isolation(library, platform, upstream_tag)
+                    validate_android_static_gpu_samplers(library, upstream_tag)
                 except RuntimeError as error:
                     errors.append(str(error))
-                missing = sorted(
-                    set(android_static_gpu_sampler_symbols(upstream_tag))
-                    - elf_exported_symbols(library)
-                )
-                if missing:
-                    errors.append(
-                        f"{library.relative_to(root).as_posix()} does not "
-                        "define the GPU sampler functions: " + ", ".join(missing)
-                    )
             if library.name == "libLiteRtTopKOpenClSampler.so":
                 exported = elf_exported_symbols(library)
                 missing = sorted(set(ANDROID_OPENCL_SAMPLER_SYMBOLS) - exported)

@@ -129,10 +129,15 @@ config_setting(
     define_values = {"litert_lm_in_process_litert": "true"},
 )
 
-# Restrict the new export policy to the Android C API 1.0 runtime link.
 config_setting(
     name = "android_c_api_v1",
     constraint_values = ["@platforms//os:android"],
+    define_values = {"litert_lm_c_api_v1": "true"},
+)
+
+config_setting(
+    name = "linux_c_api_v1",
+    constraint_values = ["@platforms//os:linux"],
     define_values = {"litert_lm_c_api_v1": "true"},
 )
 
@@ -312,15 +317,23 @@ cc_test(
     deps = [":litert_lm_asr_bridge"],
 )
 
+ELF_PUBLIC_SYMBOL_LINKOPTS = [
+    "-Wl,--version-script=$(location elf_public_symbols.lds)",
+    # LLD can export synthesized section bounds despite local: *.
+    "-Wl,-z,start-stop-visibility=hidden",
+]
+
 cc_binary(
     name = "libLiteRtLm.so",
     linkshared = True,
     additional_linker_inputs = select({
-        ":android_c_api_v1": ["android_private_protobuf.lds"],
+        ":android_c_api_v1": ["elf_public_symbols.lds"],
+        ":linux_c_api_v1": ["elf_public_symbols.lds"],
         "//conditions:default": [],
     }),
     linkopts = select({
-        ":android_c_api_v1": ["-Wl,--version-script=$(location android_private_protobuf.lds)"],
+        ":android_c_api_v1": ELF_PUBLIC_SYMBOL_LINKOPTS,
+        ":linux_c_api_v1": ELF_PUBLIC_SYMBOL_LINKOPTS,
         "//conditions:default": [],
     }),
     deps = [

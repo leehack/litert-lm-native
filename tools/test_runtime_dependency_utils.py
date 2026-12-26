@@ -57,6 +57,7 @@ def write_elf_with_exports(
     path: Path, symbols: list[str], *, imports: tuple[str, ...] = (),
     weak_imports: tuple[str, ...] = (), api: int | None = None,
     version_needs: dict[str, tuple[str, ...]] | None = None,
+    symtab: tuple[tuple[str, int, int, int], ...] | None = None,
 ) -> None:
     strings = bytearray(b"\0")
 
@@ -73,6 +74,13 @@ def write_elf_with_exports(
             )
 
     sections = []
+    if symtab is not None:
+        regular_symbols = bytearray(24)
+        for name, binding, kind, section_index in symtab:
+            regular_symbols.extend(struct.pack(
+                "<IBBHQQ", add_string(name), (binding << 4) | kind, 0, section_index, 0, 0,
+            ))
+        sections.append((2, regular_symbols, 1, 1, 8, 24))
     if api is not None:
         note = struct.pack("<III8sI", 8, 4, 1, b"Android", api)
         sections.append((7, note, 0, 0, 4, 0))
@@ -111,6 +119,25 @@ def write_elf_with_exports(
 
 
 class RuntimeDependencyUtilsTest(unittest.TestCase):
+    def test_regular_symbol_table_counts_only_defined_functions(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            library = Path(temp) / "libLiteRtLm.so"
+            write_elf_with_exports(
+                library, ["dynamic_only"],
+                symtab=(
+                    ("local_func", 0, 2, 1),
+                    ("global_func", 1, 2, 1),
+                    ("sampler_pointer", 1, 1, 1),
+                    ("imported_func", 1, 2, 0),
+                ),
+            )
+            self.assertEqual(
+                runtime_dependency_utils.elf_defined_symtab_functions(library),
+                {"local_func", "global_func"},
+            )
+            write_elf_with_exports(library, ["dynamic_only"])
+            self.assertIsNone(runtime_dependency_utils.elf_defined_symtab_functions(library))
+
     def test_android_dawn_override_must_cover_the_host_imports(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -124,7 +151,7 @@ class RuntimeDependencyUtilsTest(unittest.TestCase):
             with (
                 patch.dict("os.environ", {"ANDROID_NDK_HOME": ""}),
                 patch("validate_runtime_dependencies.elf_has_global_flag", return_value=True),
-                patch("validate_runtime_dependencies.validate_android_protobuf_isolation"),
+                patch("validate_runtime_dependencies.validate_elf_symbol_visibility"),
             ):
                 with self.assertRaisesRegex(SystemExit, "absent from .*: wgpuQueueSubmit"):
                     validate_elf_dependencies(root, "v0.20.0")
@@ -248,7 +275,7 @@ class RuntimeDependencyUtilsTest(unittest.TestCase):
                     validate_elf_dependencies(root, "v0.19.1")
                 message = str(raised.exception)
                 for symbol in ANDROID_WEBGPU_SAMPLER_SYMBOLS:
-                    self.assertRegex(message, rf"{symbol}(,|$|\n)")
+                    self.assertRegex(message, rf"{symbol}\b")
                 self.assertNotIn("LiteRtTopKOpenClSampler", message)
                 write_elf_with_exports(library, both)
                 with self.assertRaises(SystemExit) as raised:

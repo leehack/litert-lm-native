@@ -185,7 +185,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             with patch.object(build_upstream_runtime, "validate_exported_symbols"), \
                  patch.object(build_upstream_runtime, "validate_in_process_litert_linkage"), \
                  patch.object(build_upstream_runtime, "validate_android_global_visibility"), \
-                 patch.object(build_upstream_runtime, "validate_android_protobuf_isolation"), \
+                 patch.object(build_upstream_runtime, "validate_elf_symbol_visibility"), \
                  patch.object(build_upstream_runtime, "validate_android_api_floor"), \
                  patch.dict(os.environ, {"ANDROID_NDK_HOME": temp}), \
                  patch.object(build_upstream_runtime, "validate_android_gpu_environment_teardown"):
@@ -243,6 +243,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 with patch("sys.argv", argv), \
                      patch.object(build_upstream_runtime, "download_upstream", return_value=Path(temp)), \
                      patch.object(build_upstream_runtime, "build_runtime", return_value=Path(temp) / "libLiteRtLm.so"), \
+                     patch.object(build_upstream_runtime, "validate_source_c_api_exports"), \
                      patch.object(build_upstream_runtime, "validate_exported_symbols"), \
                      patch.object(build_upstream_runtime, "stage_runtime") as stage, \
                      self._imports(["libLiteRt.so"]):

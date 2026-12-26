@@ -105,9 +105,10 @@ class AndroidApiFloorTest(unittest.TestCase):
                 patch.dict(os.environ, {"ANDROID_NDK_HOME": str(self.root)}),
                 patch.object(builder, "download_upstream", return_value=self.root),
                 patch.object(builder, "build_runtime", return_value=self.library),
+                patch.object(builder, "validate_source_c_api_exports"),
                 patch.object(builder, "validate_exported_symbols"),
                 patch.object(builder, "validate_android_global_visibility"),
-                patch.object(builder, "validate_android_protobuf_isolation"),
+                patch.object(builder, "validate_elf_symbol_visibility"),
                 patch.object(builder, "stage_runtime") as stage,
             ):
                 with self.assertRaisesRegex(RuntimeError, "API 31 > 28"):
