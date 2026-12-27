@@ -423,7 +423,8 @@ class RetryHeaderTest(unittest.TestCase):
 
     def test_bounded_seconds_dates_and_malformed_headers(self):
         for value, expected in (
-            ("0", 0),
+            ("0", 2),
+            ("1", 2),
             ("5", 5),
             ("999999999", 30),
             ("-1", 2),

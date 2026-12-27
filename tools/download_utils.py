@@ -230,7 +230,8 @@ def _retry_delay(error: BaseException, attempt: int) -> float:
             delay = date.timestamp() - time.time()
         if not math.isfinite(delay) or delay < 0:
             return fallback
-        return min(delay, MAX_RETRY_DELAY_SECONDS)
+        # raw.githubusercontent.com sends `Retry-After: 0` with brief 503s.
+        return min(max(delay, fallback), MAX_RETRY_DELAY_SECONDS)
     except (ValueError, TypeError, OverflowError):
         return fallback
 
