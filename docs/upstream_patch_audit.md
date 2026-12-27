@@ -7,8 +7,8 @@ For later baselines, see [v0.19 qualification](v019_qualification.md) and
 [v0.20 qualification](v020_qualification.md),
 [v0.20.2 qualification](v0202_qualification.md) and
 [v0.21.0 qualification](v0210_qualification.md).
-Android C API 1.0 also has an owner [protobuf link-isolation policy](android_protobuf_isolation.md);
-it does not patch upstream sources or apply to v0.18 runtimes.
+The [ELF symbol visibility policy](elf_symbol_visibility.md) documents the
+owner link rules for later baselines.
 
 Audited LiteRT-LM `b2f686e2ed4718fb84ec398a61dd59ca0f0aff27`, which pins
 LiteRT `26895c9fbcc25c43faa8c1a98cd1fd28951602c3`. Source inspection is

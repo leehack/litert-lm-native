@@ -163,7 +163,7 @@ class IosBinaryPolicyTest(unittest.TestCase):
                 arguments = ["builder", "--upstream-tag", "v0.21.0", "--platform", "ios", "--arch", "arm64"]
                 if local_source:
                     arguments += ["--source-root", str(root / "source")]
-                with patch.object(sys, "argv", arguments), patch.object(builder, "BIN_DIR", root / "bin"), patch.object(builder, "download_upstream", return_value=root / "source"), patch.object(builder, "build_runtime", return_value=output), patch.object(builder, "validate_exported_symbols"), patch.object(builder, "validate_in_process_litert_linkage"), patch.object(builder, "stage_runtime_dependencies"), patch.object(builder, "stage_runtime_overrides"):
+                with patch.object(sys, "argv", arguments), patch.object(builder, "BIN_DIR", root / "bin"), patch.object(builder, "download_upstream", return_value=root / "source"), patch.object(builder, "build_runtime", return_value=output), patch.object(builder, "validate_source_c_api_exports"), patch.object(builder, "validate_exported_symbols"), patch.object(builder, "validate_in_process_litert_linkage"), patch.object(builder, "stage_runtime_dependencies"), patch.object(builder, "stage_runtime_overrides"):
                     if stale_provider:
                         with self.assertRaisesRegex(RuntimeError, "Provider-free iOS inventory contains"):
                             builder.main()

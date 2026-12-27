@@ -5,6 +5,11 @@ at `5ea8c1a6168f87ff1e3c96fe2b52e6f13fa79eee` and upstream
 `a38b9962f8f24a65b23d2d870770e43d7da2c8f6`. All tested runtime libraries
 report C API `1.2.0`.
 
+The receipts below predate the [ELF symbol isolation change](elf_symbol_visibility.md).
+The rebuilt runtime requires its own Android OpenCL, WebGPU and NPU receipts
+and the iOS GPU receipt required for stable promotion.
+[Local source-build controls](v0210_qualification.md#elf-symbol-isolation-rebuild)
+
 ```sh
 GH_HOST=github.com git fetch origin pull/172/head
 GH_HOST=github.com gh run download 50401770163 -R leehack/litert-lm-native \

@@ -58,6 +58,33 @@ FunctionGemma 270M. It requires Ok for valid default, auto and required choices,
 and InvalidArgument when a forced choice names an undeclared tool. The local
 Gemma 4 E2B CPU control exercises the same cases.
 
+## ELF symbol isolation rebuild
+
+Android and Linux source builds use the owner ELF allowlist to keep bundled
+libraries private while preserving the public C and bridge ABI. Model-free
+linker and loader controls run in CI. Candidate qualification includes the
+Android OpenSSL 3 load-order and llama.cpp binding controls, then Android
+OpenCL, WebGPU and vendor NPU execution.
+[ELF policy and verification](elf_symbol_visibility.md)
+
+A local Ubuntu 24.04 x64 source build of `libLiteRtLm.so` (SHA-256
+`18507374c5e819c6013bb56fc8a7c0de1d6937bfb4344cc91b9fd6dbdc2edbc0`)
+kept all 336 ABI exports and removed the other 44,039 dynamic names present in
+v0.21.0-3. Its glibc requirement was 2.38. The loader reached system OpenSSL
+and zlib and the test application's Oniguruma provider after global runtime
+loading. The Qwen3-0.6B CPU chat smoke answered `4` on both builds.
+
+The local Android arm64 source build (SHA-256
+`c9fca8b3ed127ce0570b6e0aa2389251432ab1b84f2b2641ddfbdddc86cc1519`)
+kept the same 336 exports and all 14 checked sampler functions as local
+`.symtab` functions. The API floor, 16 KB alignment and WebGPU teardown
+checks passed. In an Android 14 Bionic container, OpenSSL 3.5.4 worked in
+all four loading orders, three times each. The published v0.21.0-3 arm64
+runtime crashed on all six runs that loaded it before OpenSSL, including the
+`dlclose` control. After the rebuild, the six llama.cpp and GGML libraries
+had zero pointers into LiteRT-LM's mappings, down from 6,719 in the same
+container.
+
 ## C API 1.2 admission
 
 `required_c_api_symbols` adds, from `v0.21.0`:

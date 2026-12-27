@@ -232,9 +232,9 @@ to populate the caches for the three macOS runner targets on an exact-key miss.
 Pull-request qualification targets upstream `v0.21.0` at
 `a38b9962f8f24a65b23d2d870770e43d7da2c8f6`. Consumers must admit C API
 `1.2.0` before loading the candidate. See the [v0.21.0 qualification and carry
-decisions](docs/v0210_qualification.md). Android C API 1.x source builds
-keep bundled protobuf private to the runtime link. See the
-[isolation and qualification gates](docs/android_protobuf_isolation.md).
+decisions](docs/v0210_qualification.md). Android and Linux source builds
+keep bundled symbols private to the runtime link.
+[ELF symbol visibility and qualification](docs/elf_symbol_visibility.md)
 
 The v0.20 source candidate conservatively refuses the exact Qwen3-0.6B fixture
 on the documented Adreno 750 driver tuple, and when this fixture's GPU safety

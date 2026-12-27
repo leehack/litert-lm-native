@@ -17,7 +17,6 @@ from android_automatic_gpu_patch import (
     executor_compile_query,
     verify_executor_compile_actions,
 )
-from android_protobuf_policy import validate_android_protobuf_isolation
 from android_gpu_safety_patch import apply as apply_android_gpu_safety
 from asr_overlap_patch import (
     MERGER_SOURCE,
@@ -29,11 +28,19 @@ from asr_overlap_patch import (
 from bazel_repository_provenance import release_workspace_rc, verify_resolved_archives
 from ios_runtime_policy import fst_provider_removed, provider_free_ios, validate_ios_directory
 from download_utils import download_to_path
+from elf_symbol_visibility_policy import (
+    ELF_PLATFORMS,
+    required_public_exports,
+    uses_public_abi_contract,
+    validate_android_static_gpu_samplers,
+    validate_elf_symbol_visibility,
+    validate_required_public_exports,
+    validate_source_c_api_exports,
+)
 from git_lfs_utils import materialize_git_lfs_libraries
 from gpu_environment_teardown import find_ndk_llvm_objdump, validate_library
 from huggingface_token_bytes_patch import apply as patch_huggingface_token_bytes
 from litert_lm_symbols import (
-    android_static_gpu_sampler_symbols,
     in_process_litert_abi_version,
     required_bridge_symbols,
     required_c_api_symbols,
@@ -66,7 +73,6 @@ from npu_placement_patch import (
 )
 from npu_resolved_settings_patch import apply as apply_npu_resolved_settings
 from runtime_dependency_utils import (
-    elf_exported_symbols,
     elf_has_global_flag,
     elf_needed_libraries,
     is_elf,
@@ -85,6 +91,7 @@ from stream_usage_patch import (
     SOURCES as USAGE_SOURCES,
 )
 from tensorflow_shell_patch import declare_shell_aware_tensorflow, verify_shell_aware_tensorflow
+from validate_runtime_dependencies import macho_exported_symbols
 from windows_dxc import stage_windows_dxc
 from windows_ml_drift_patch import (
     ML_DRIFT_ARCHIVE_SHA256,
@@ -915,7 +922,19 @@ def find_runtime_dependency(
     return None
 
 
-def validate_exported_symbols(output: Path, upstream_tag: str) -> None:
+def validate_exported_symbols(output: Path, platform: str, upstream_tag: str) -> None:
+    if uses_public_abi_contract(upstream_tag):
+        if platform in ELF_PLATFORMS:
+            validate_elf_symbol_visibility(output, platform, upstream_tag)
+        else:
+            exports = (
+                windows_runtime.read_pe(output).exports
+                if platform == "windows" else macho_exported_symbols(output)
+            )
+            validate_required_public_exports(output, exports, required_public_exports(platform))
+        print(f"Validated public LiteRT-LM and bridge exports in {output}", flush=True)
+        return
+
     data = output.read_bytes()
     required_symbols = (
         required_c_api_symbols(upstream_tag)
@@ -961,8 +980,7 @@ def validate_android_global_visibility(output: Path, platform: str) -> None:
         return
     if not elf_has_global_flag(output):
         raise RuntimeError(
-            f"{output} is missing the ELF DF_1_GLOBAL flag required for "
-            "dlopened LiteRT GPU sampler plugins to resolve runtime symbols."
+            f"{output} is missing the ELF DF_1_GLOBAL flag required by the Android loader contract."
         )
     print(f"Validated Android global symbol visibility in {output}", flush=True)
 
@@ -970,13 +988,7 @@ def validate_android_global_visibility(output: Path, platform: str) -> None:
 def validate_android_gpu_samplers(output: Path, platform: str, upstream_tag: str) -> None:
     if platform != "android":
         return
-    missing = sorted(
-        set(android_static_gpu_sampler_symbols(upstream_tag)) - elf_exported_symbols(output))
-    if missing:
-        raise RuntimeError(
-            f"{output} does not define the GPU sampler functions "
-            f"{', '.join(missing)}; generation fails on the GPU backend they "
-            "serve (#120)")
+    validate_android_static_gpu_samplers(output, upstream_tag)
     print(f"Validated linked OpenCL and WebGPU samplers in {output}", flush=True)
 
 
@@ -997,11 +1009,16 @@ def validate_android_opencl_device_record(output: Path, platform: str, upstream_
     print(f"Validated OpenCL device record in {output}", flush=True)
 
 
-def validate_runtime(output: Path, platform: str, upstream_tag: str, arch: str) -> None:
-    validate_exported_symbols(output, upstream_tag)
+def validate_runtime(
+    output: Path, platform: str, upstream_tag: str, arch: str, *, source_root: Path | None = None,
+) -> None:
+    if source_root is not None and uses_public_abi_contract(upstream_tag):
+        validate_source_c_api_exports(source_root / "c")
+    validate_exported_symbols(output, platform, upstream_tag)
     validate_in_process_litert_linkage(output, platform, upstream_tag)
     validate_android_global_visibility(output, platform)
-    validate_android_protobuf_isolation(output, platform, upstream_tag)
+    if not uses_public_abi_contract(upstream_tag):
+        validate_elf_symbol_visibility(output, platform, upstream_tag)
     if platform == "android":
         ndk_home = os.environ.get("ANDROID_NDK_HOME")
         if not ndk_home:
@@ -1061,7 +1078,7 @@ def main() -> int:
             upstream_ref,
             test_tool_constraint_probe=args.test_tool_constraint_probe,
         )
-        validate_runtime(output, args.platform, args.upstream_tag, args.arch)
+        validate_runtime(output, args.platform, args.upstream_tag, args.arch, source_root=source_root)
         stage_runtime(output, args.platform, args.arch)
         stage_runtime_dependencies(output, source_root, args.platform, args.arch)
         stage_runtime_overrides(args.upstream_tag, args.platform, args.arch)
@@ -1096,7 +1113,7 @@ def main() -> int:
             upstream_ref,
             test_tool_constraint_probe=args.test_tool_constraint_probe,
         )
-        validate_runtime(output, args.platform, args.upstream_tag, args.arch)
+        validate_runtime(output, args.platform, args.upstream_tag, args.arch, source_root=source_root)
         stage_runtime(output, args.platform, args.arch)
         stage_runtime_dependencies(output, source_root, args.platform, args.arch)
         stage_runtime_overrides(args.upstream_tag, args.platform, args.arch)

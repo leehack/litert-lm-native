@@ -53,8 +53,8 @@ is 0.75.
 The Android C API 1.0 wrapper link localizes bundled protobuf definitions while
 retaining public runtime, bridge and plugin exports and the GLOBAL loader
 contract. This addresses the constructor collision tracked in owner #105;
-rebuilt artifact and affected-device GPU qualification remain required. See
-[the link policy, regression controls and remaining gates](android_protobuf_isolation.md).
+rebuilt artifact and affected-device GPU qualification remain required.
+[ELF symbol visibility across baselines](elf_symbol_visibility.md)
 
 ## Push-source regression gate
 

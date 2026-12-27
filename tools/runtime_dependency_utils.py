@@ -2,21 +2,25 @@ from __future__ import annotations
 
 import re
 import struct
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
 ELF_MAGIC = b"\x7fELF"
 PT_LOAD = 1
 PT_DYNAMIC = 2
+SHT_SYMTAB = 2
 SHT_STRTAB = 3
 SHT_NOTE = 7
 SHT_DYNSYM = 11
 SHT_GNU_VERNEED = 0x6FFFFFFE
 NT_ANDROID_TYPE_IDENT = 1
 SHN_UNDEF = 0
+STB_LOCAL = 0
 STB_GLOBAL = 1
 STB_WEAK = 2
 STB_GNU_UNIQUE = 10
+STT_FUNC = 2
 DT_NULL = 0
 DT_NEEDED = 1
 DT_STRTAB = 5
@@ -271,7 +275,39 @@ def elf_version_needs(path: Path) -> dict[str, set[str]]:
 
 
 def elf_exported_symbols(path: Path, *, include_hidden: bool = False) -> set[str]:
-    return _elf_dynamic_symbols(path, undefined=False, include_hidden=include_hidden)
+    return _elf_dynamic_symbols(
+        path, undefined=False, include_hidden=include_hidden,
+        bindings=None if include_hidden else (STB_GLOBAL, STB_WEAK, STB_GNU_UNIQUE),
+    )
+
+
+def elf_defined_symtab_functions(path: Path) -> set[str] | None:
+    """Returns defined .symtab functions of any binding, or None if stripped."""
+    data = path.read_bytes()
+    endian, sections = _elf_sections(path, data)
+    for section in sections:
+        if section.kind == SHT_SYMTAB:
+            return {
+                _elf_string(path, data, sections[section.link], name)
+                for name, info, _, index in _elf_symbol_entries(path, data, endian, sections, section)
+                if name and index != SHN_UNDEF and (info & 0xf) == STT_FUNC
+            }
+    return None
+
+
+def _elf_symbol_entries(
+    path: Path, data: bytes, endian: str, sections: list[_ElfSection], section: _ElfSection,
+) -> Iterator[tuple[int, int, int, int]]:
+    if section.link >= len(sections) or sections[section.link].kind != SHT_STRTAB:
+        raise ValueError(f"{path} has an ELF symbol table with an invalid string table")
+    if (
+        section.entry_size != 24 or section.size % section.entry_size
+        or section.offset + section.size > len(data)
+    ):
+        raise ValueError(f"{path} has an invalid ELF symbol table")
+    for offset in range(section.offset, section.offset + section.size, section.entry_size):
+        name, info, other, index, _, _ = struct.unpack_from(endian + "IBBHQQ", data, offset)
+        yield name, info, other, index
 
 
 def elf_imported_symbols(path: Path) -> set[str]:
@@ -286,7 +322,7 @@ def elf_global_imported_symbols(path: Path) -> set[str]:
 
 def _elf_dynamic_symbols(
     path: Path, *, undefined: bool, include_hidden: bool,
-    bindings: tuple[int, ...] = (STB_GLOBAL, STB_WEAK, STB_GNU_UNIQUE),
+    bindings: tuple[int, ...] | None = (STB_GLOBAL, STB_WEAK, STB_GNU_UNIQUE),
 ) -> set[str]:
     data = path.read_bytes()
     endian, sections = _elf_sections(path, data)
@@ -294,24 +330,19 @@ def _elf_dynamic_symbols(
     for section in sections:
         if section.kind != SHT_DYNSYM or section.entry_size == 0:
             continue
-        if section.link >= len(sections):
-            raise ValueError(
-                f"{path} has a dynamic symbol table with an invalid string table"
-            )
-        strings = sections[section.link]
-        for offset in range(section.offset, section.offset + section.size, section.entry_size):
-            name_offset, info, other, section_index, _, _ = struct.unpack_from(
-                endian + "IBBHQQ", data, offset
-            )
+        for name_offset, info, other, section_index in _elf_symbol_entries(
+            path, data, endian, sections, section,
+        ):
             binding = info >> 4
             if (
                 name_offset == 0
                 or (section_index == SHN_UNDEF) != undefined
-                or binding not in bindings
+                or binding == STB_LOCAL
+                or (bindings is not None and binding not in bindings)
                 or (not include_hidden and (other & 3) not in (0, 3))
             ):
                 continue
-            symbols.add(_elf_string(path, data, strings, name_offset))
+            symbols.add(_elf_string(path, data, sections[section.link], name_offset))
     return symbols
 
 
