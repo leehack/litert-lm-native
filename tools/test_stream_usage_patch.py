@@ -146,6 +146,7 @@ class StreamUsagePatchTest(unittest.TestCase):
                      patch.object(build_upstream_runtime, "fetch_audited_archives"), \
                      patch.object(build_upstream_runtime, "patch_huggingface_token_bytes"), \
                      patch.object(build_upstream_runtime, "apply_android_gpu_safety"), \
+                     patch.object(build_upstream_runtime, "apply_gpu_resource_status"), \
                      patch.object(build_upstream_runtime, "patch_android_automatic_gpu"), \
                      patch.object(build_upstream_runtime, "patch_upstream_workspace"), \
                      patch.object(build_upstream_runtime, "source_carries_prepared", return_value=False), \

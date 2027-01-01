@@ -1,0 +1,19 @@
+diff --git a/c/error_reporter.cc b/c/error_reporter.cc
+index 7a05b08..3ae29dc 100644
+--- a/c/error_reporter.cc
++++ b/c/error_reporter.cc
+@@ -98,7 +98,13 @@ void SetLastError(const absl::Status& status) {
+     ResetThreadLocalError(error);
+     return;
+   }
+-  error.message = status.ToString();
++  // The LiteRT delegate carry tags errors so they survive status conversions.
++  // Keep that transport metadata out of the public diagnostic.
++  if (status.GetPayload("litert.dev/internal/gpu-delegate-resource-exhausted")) {
++    error.message = status.ToString(absl::StatusToStringMode::kWithNoExtraData);
++  } else {
++    error.message = status.ToString();
++  }
+ }
+ 
+ void SetLastError(absl::StatusCode code, absl::string_view message) {

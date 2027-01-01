@@ -163,6 +163,7 @@ class StreamProxyCallbackAbiTest(unittest.TestCase):
                         "patch_huggingface_token_bytes",
                         "apply_npu_placement", "apply_npu_resolved_settings", "patch_upstream_workspace",
                         "apply_android_gpu_safety",
+                        "apply_gpu_resource_status",
                         "verify_carried_dependency_pins",
                         "fetch_audited_archives",
                     ):

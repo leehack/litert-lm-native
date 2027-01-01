@@ -141,6 +141,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             patch_stream_usage=DEFAULT,
             patch_huggingface_token_bytes=DEFAULT,
             apply_android_gpu_safety=DEFAULT,
+            apply_gpu_resource_status=DEFAULT,
             materialize_git_lfs_libraries=DEFAULT,
             bazel_command=DEFAULT,
             prepare_bridge_package=DEFAULT,
@@ -319,7 +320,8 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
         base_patches = (
             '"@//bridge:litert_xnnpack_fresh_cache_v020.patch", '
             '"@//bridge:litert_windows_anonymous_mmap_v0201.patch", '
-            '"@//bridge:litert_windows_mmap_handle_v0201.patch"'
+            '"@//bridge:litert_windows_mmap_handle_v0201.patch", '
+            '"@//bridge:litert_gpu_buffer_limit_v021.patch"'
         )
         npu_patches = (
             base_patches + ', "@//bridge:npu_placement_litert_v020.patch", '
@@ -498,6 +500,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 patch_stream_usage=DEFAULT,
                 patch_huggingface_token_bytes=DEFAULT,
                 apply_android_gpu_safety=DEFAULT,
+                apply_gpu_resource_status=DEFAULT,
                 materialize_git_lfs_libraries=DEFAULT,
                 run=DEFAULT,
             ) as calls, ExitStack() as faults:
@@ -638,6 +641,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                     patch_stream_usage=DEFAULT,
                     patch_huggingface_token_bytes=DEFAULT,
                     apply_android_gpu_safety=DEFAULT,
+                    apply_gpu_resource_status=DEFAULT,
                     materialize_git_lfs_libraries=DEFAULT,
                     run=DEFAULT,
                 ) as calls:
@@ -720,6 +724,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 patch_stream_usage=DEFAULT,
                 patch_huggingface_token_bytes=DEFAULT,
                 apply_android_gpu_safety=DEFAULT,
+                apply_gpu_resource_status=DEFAULT,
                 materialize_git_lfs_libraries=DEFAULT,
                 run=DEFAULT,
             ) as calls:
@@ -868,6 +873,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             files = {}
             mmap_source = "ml_drift_delegate/delegate/serialization_weight_cache/mmap_handle.cc"
             carried = (build_upstream_runtime.FRESH_CACHE_SOURCES
+                       | build_upstream_runtime.GPU_BUFFER_LIMIT_SOURCES
                        | build_upstream_runtime.NPU_SOURCES
                        | build_upstream_runtime.OPENCL_DEVICE_RECORD_SOURCES)
             for name in (*carried, mmap_source):
@@ -881,6 +887,8 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             with patch.multiple(
                 build_upstream_runtime,
                 NPU_SOURCES={name: sources[name] for name in build_upstream_runtime.NPU_SOURCES},
+                GPU_BUFFER_LIMIT_SOURCES={
+                    name: sources[name] for name in build_upstream_runtime.GPU_BUFFER_LIMIT_SOURCES},
                 FRESH_CACHE_SOURCES={name: sources[name] for name in build_upstream_runtime.FRESH_CACHE_SOURCES},
                 OPENCL_DEVICE_RECORD_SOURCES={
                     name: sources[name] for name in build_upstream_runtime.OPENCL_DEVICE_RECORD_SOURCES},

@@ -46,6 +46,11 @@ from litert_lm_symbols import (
     required_c_api_symbols,
 )
 from litert_source_pins import LITERT_ARCHIVE_SHA256, LITERT_REF
+from litert_gpu_buffer_limit_patch import (
+    PATCH_PATH as GPU_BUFFER_LIMIT_PATCH_PATH,
+    SOURCES as GPU_BUFFER_LIMIT_SOURCES,
+    apply_lm_patch as apply_gpu_resource_status,
+)
 from litert_opencl_device_record_patch import (
     FORMAT as OPENCL_DEVICE_RECORD_FORMAT,
     PATCH_PATH as OPENCL_DEVICE_RECORD_PATCH_PATH,
@@ -286,6 +291,7 @@ def verify_litert_carry_postimages(source_root: Path, *, npu: bool = False) -> N
     repository = (source_root / "bazel-out").resolve().parents[2] / "external" / "litert"
     carried_sources = (
         FRESH_CACHE_SOURCES | WINDOWS_ANONYMOUS_MMAP_SOURCES | WINDOWS_MMAP_HANDLE_SOURCES
+        | GPU_BUFFER_LIMIT_SOURCES
         | (NPU_SOURCES | OPENCL_DEVICE_RECORD_SOURCES if npu else {})
     )
     for name, (_, postimage) in carried_sources.items():
@@ -392,6 +398,7 @@ def litert_patch_list(*, npu: bool = False) -> str:
         f"@//bridge:{Path(FRESH_CACHE_PATCH_PATH).name}",
         f"@//bridge:{Path(WINDOWS_ANONYMOUS_MMAP_PATCH_PATH).name}",
         f"@//bridge:{Path(WINDOWS_MMAP_HANDLE_PATCH_PATH).name}",
+        f"@//bridge:{Path(GPU_BUFFER_LIMIT_PATCH_PATH).name}",
     ]
     if npu:
         patches.append(f"@//bridge:{Path(NPU_PATCH).name}")
@@ -570,6 +577,7 @@ def apply_source_carries(source_root: Path, platform: str, upstream_tag: str) ->
         "npu-resolved-settings": apply_npu_resolved_settings,
         "huggingface-token-bytes": patch_huggingface_token_bytes,
         "android-qwen3-gpu-safety": apply_android_gpu_safety,
+        "litert-gpu-buffer-limit-status": apply_gpu_resource_status,
     }
     for carry in source_carry_order(platform):
         appliers[carry](source_root, upstream_tag)
@@ -583,7 +591,7 @@ def build_runtime(
     jobs: str | None,
     upstream_ref: str | None = None,
     *,
-    test_tool_constraint_probe: bool = False,
+    test_native_bridge: bool = False,
 ) -> Path:
     require_source_build(upstream_tag)
     verify_carried_dependency_pins(source_root, upstream_tag, platform)
@@ -668,9 +676,10 @@ def build_runtime(
             ], source_root, capture_output=True)
             verify_executor_compile_actions(result.stdout)
         run([*startup, "build", *options, bazel_target], source_root)
-        if test_tool_constraint_probe:
+        if test_native_bridge:
             run([*startup, "test", *options, "--test_output=errors",
-                 "//bridge:tool_constraint_probe_test"], source_root)
+                 "//bridge:tool_constraint_probe_test",
+                 "//bridge:gpu_buffer_limit_status_test"], source_root)
     verify_xnnpack_postimages(source_root)
     verify_litert_carry_postimages(source_root, npu=platform == "android")
     repository = (source_root / "bazel-out").resolve().parents[2] / "external" / "ml_drift"
@@ -1052,9 +1061,9 @@ def main() -> int:
     parser.add_argument("--source-root", type=Path)
     parser.add_argument("--jobs")
     parser.add_argument(
-        "--test-tool-constraint-probe",
+        "--test-native-bridge", "--test-tool-constraint-probe",
         action="store_true",
-        help="Run the bridge probe test with the runtime's Bazel configuration.",
+        help="Run model-free bridge tests with the runtime's Bazel configuration.",
     )
     args = parser.parse_args()
     upstream_ref = args.upstream_ref or args.upstream_tag
@@ -1076,7 +1085,7 @@ def main() -> int:
             args.upstream_tag,
             args.jobs,
             upstream_ref,
-            test_tool_constraint_probe=args.test_tool_constraint_probe,
+            test_native_bridge=args.test_native_bridge,
         )
         validate_runtime(output, args.platform, args.upstream_tag, args.arch, source_root=source_root)
         stage_runtime(output, args.platform, args.arch)
@@ -1111,7 +1120,7 @@ def main() -> int:
             args.upstream_tag,
             args.jobs,
             upstream_ref,
-            test_tool_constraint_probe=args.test_tool_constraint_probe,
+            test_native_bridge=args.test_native_bridge,
         )
         validate_runtime(output, args.platform, args.upstream_tag, args.arch, source_root=source_root)
         stage_runtime(output, args.platform, args.arch)
