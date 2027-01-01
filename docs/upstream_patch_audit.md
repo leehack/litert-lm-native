@@ -412,28 +412,36 @@ The manifest records both pre/postimage pairs. Retire the carry when an upstream
 LiteRT-LM tag pins ML Drift containing `f28d46ad`.
 See the [physical-device evidence](v0210_device_evidence.md#apple10-fp16-weights-description-fix).
 
-## #187 GPU buffer-limit errors during engine creation
+## #187 GPU delegate resource failures during compilation
 
-[ML Drift's tensor descriptor](https://github.com/google-ai-edge/ml-drift/blob/22c0ba79714537e735efaa5cbb79589f066d5c95/ml_drift/common/task/tensor_desc.cc#L1888-L1894)
-returns `RESOURCE_EXHAUSTED` with the allocation size and device buffer limit.
-[The LiteRT WebGPU delegate](https://github.com/google-ai-edge/LiteRT/blob/e12b78b3e474e4e6f35cb9d15258d3f4b6d9c765/ml_drift_delegate/delegate/delegate_webgpu.cc#L501-L524)
-logs the status and returns an initialization sentinel. LiteRT then reports a
-[generic graph failure](https://github.com/google-ai-edge/LiteRT/blob/e12b78b3e474e4e6f35cb9d15258d3f4b6d9c765/litert/runtime/compiled_model.cc#L1593-L1598).
-LiteRT-LM's C API already returns the status and message it receives from the
-engine factory. The owner links the delegate and LiteRT from source into the
-runtime, including on Android where Dawn is prebuilt.
+[ML Drift's tensor descriptor](https://github.com/google-ai-edge/ml-drift/blob/22c0ba79714537e735efaa5cbb79589f066d5c95/ml_drift/common/task/tensor_desc.cc#L1874-L2020)
+returns `RESOURCE_EXHAUSTED` for allocation, buffer, image-buffer and texture
+limits. Metal uses its maximum buffer size for the first allocation check.
+OpenCL can report the same limit for both checks. WebGPU also rejects oversized
+[intermediate buffers](https://github.com/google-ai-edge/ml-drift/blob/22c0ba79714537e735efaa5cbb79589f066d5c95/ml_drift/webgpu/memory_manager.cc#L313-L327).
+The owner compiles LiteRT and its GPU delegate from source. Android's prebuilt
+Dawn library is below this failure boundary.
 
-`litert_gpu_buffer_limit_v021.patch` captures the first matching delegate status
-within each synchronous LiteRT compilation. It recognizes the pinned ML Drift
-buffer-limit diagnostic from the returned status and replaces the generic graph
-failure with that cause. The LiteRT status conversions preserve this message at
-silent log level. Source builds verify the three patched files and record their
-pre/postimage hashes. The host test exercises both log levels, unrelated errors,
-repeated calls, nested scopes, and concurrent callers through the C API status
-conversion.
+`litert_gpu_buffer_limit_v021.patch` records a terminal `RESOURCE_EXHAUSTED`
+from GPU delegate initialization or tensor-converter initialization. The delegate
+callback returns a failure sentinel and the graph modification fails. Only that
+compilation's generic graph failure, including LiteRT's appended error context,
+is replaced. Backend probes, internal retries, and successful fallback never
+record a terminal error. The status keeps its original message at silent log
+level. `litert_lm_gpu_resource_status_v021.patch` removes the private transport
+payload from the public C error message. The native ABI is unchanged.
 
-Structured delegate failure propagation belongs in upstream LiteRT, including a
-status conversion that carries the message at silent log level. Retire the carry
-when a tagged upstream equivalent passes the host regression and the packaged
-Galaxy S24 Qwen3-0.6B comparison. Verify WebGPU returns the buffer-limit cause
-at default and silent logging and the OpenCL control still loads.
+The C API reports the cause at engine creation for the primary model and at
+session creation for a vision or audio executor compiled there. Predefined and
+external descriptors remain a gap where
+[`gpu_model_util.cc`](https://github.com/google-ai-edge/ml-drift/blob/22c0ba79714537e735efaa5cbb79589f066d5c95/ml_drift/common/gpu_model_util.cc#L105-L110)
+and [`ir_model_util.cc`](https://github.com/google-ai-edge/ml-drift/blob/22c0ba79714537e735efaa5cbb79589f066d5c95/ml_drift/common/ir_model_util.cc#L137-L143)
+replace the size-failure status with `UNAVAILABLE` before it reaches the delegate.
+
+Structured propagation belongs in upstream LiteRT. Retire the carry when a
+tagged upstream equivalent passes the model-free status tests for WebGPU, Metal,
+and OpenCL limits at default and silent logging, preserves unrelated and
+recoverable failures, and passes the packaged Galaxy S24 Qwen3-0.6B comparison.
+Verify that WebGPU engine creation reports the original status and limit at both
+log levels and that OpenCL still loads. Use session creation to verify the
+reported cause for any vision or audio executor that compiles there.

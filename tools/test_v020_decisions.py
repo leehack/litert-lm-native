@@ -54,7 +54,7 @@ class V020DecisionsTest(unittest.TestCase):
     def test_manifest_keeps_audited_carries_with_new_source_identities(self) -> None:
         previous = source_patch_manifest("v0.19.1")
         records = source_patch_manifest("v0.21.0")
-        self.assertEqual(len(records), 61)
+        self.assertEqual(len(records), 63)
         self.assertEqual(previous, [])
         recorded = source_patch_manifest("v0.20.0")
         self.assertEqual(sum(item["id"] == "litert-stage-spatial-tensors" for item in recorded), 4)

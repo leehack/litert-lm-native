@@ -26,3 +26,4 @@
 /tools/litert_lm_usage_smoke.py @leehack
 /native/bridge/litert_gpu_buffer_limit_v021.patch @leehack
 /tools/litert_gpu_buffer_limit_patch.py @leehack
+/native/bridge/litert_lm_gpu_resource_status_v021.patch @leehack

@@ -141,6 +141,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
             patch_stream_usage=DEFAULT,
             patch_huggingface_token_bytes=DEFAULT,
             apply_android_gpu_safety=DEFAULT,
+            apply_gpu_resource_status=DEFAULT,
             materialize_git_lfs_libraries=DEFAULT,
             bazel_command=DEFAULT,
             prepare_bridge_package=DEFAULT,
@@ -499,6 +500,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 patch_stream_usage=DEFAULT,
                 patch_huggingface_token_bytes=DEFAULT,
                 apply_android_gpu_safety=DEFAULT,
+                apply_gpu_resource_status=DEFAULT,
                 materialize_git_lfs_libraries=DEFAULT,
                 run=DEFAULT,
             ) as calls, ExitStack() as faults:
@@ -639,6 +641,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                     patch_stream_usage=DEFAULT,
                     patch_huggingface_token_bytes=DEFAULT,
                     apply_android_gpu_safety=DEFAULT,
+                    apply_gpu_resource_status=DEFAULT,
                     materialize_git_lfs_libraries=DEFAULT,
                     run=DEFAULT,
                 ) as calls:
@@ -721,6 +724,7 @@ class BuildUpstreamRuntimeTest(unittest.TestCase):
                 patch_stream_usage=DEFAULT,
                 patch_huggingface_token_bytes=DEFAULT,
                 apply_android_gpu_safety=DEFAULT,
+                apply_gpu_resource_status=DEFAULT,
                 materialize_git_lfs_libraries=DEFAULT,
                 run=DEFAULT,
             ) as calls:

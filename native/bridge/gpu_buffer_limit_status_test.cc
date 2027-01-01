@@ -1,8 +1,9 @@
 #include <future>
-#include <string_view>
+#include <string>
 #include <thread>
 
 #include "absl/status/status.h"
+#include "absl/strings/cord.h"
 #include "c/error_reporter_internal.h"
 #include "gtest/gtest.h"
 #include "litert/c/internal/litert_logging.h"
@@ -10,27 +11,38 @@
 #include "litert/cc/litert_common.h"
 #include "litert/cc/litert_expected.h"
 #include "litert/cc/litert_macros.h"
+#include "ml_drift/common/data_type.h"
+#include "ml_drift/common/gpu_info.h"
+#include "ml_drift/common/shape.h"
+#include "ml_drift/common/task/tensor_desc.h"
 
 namespace {
 
 using litert::Error;
 using litert::Status;
 using litert::internal::GpuBufferLimitScope;
+using ml_drift::BHWC;
+using ml_drift::BHWDC;
+using ml_drift::DataType;
+using ml_drift::GpuApi;
+using ml_drift::GpuInfo;
+using ml_drift::Layout;
+using ml_drift::TensorDescriptor;
+using ml_drift::TensorStorageType;
 
-constexpr char kLimit[] =
-    "Buffer with size - 155582464 bytes can not be created. "
-    "Max buffer size for this GPU - 134217728 bytes.";
-constexpr char kOtherLimit[] =
-    "Buffer with size - 300 bytes can not be created. "
-    "Max buffer size for this GPU - 200 bytes.";
+constexpr char kGraphError[] = "Failed to modify graph with delegate";
 
 Error DelegateGraphError() {
-  return Error::FromExistingMessage(Status::kErrorRuntimeFailure,
-                                    "Failed to modify graph with delegate");
+  return Error::FromExistingMessage(Status::kErrorRuntimeFailure, kGraphError);
 }
 
-absl::Status ForwardThroughLiteRt(LiteRtStatus compiled_model_status) {
+litert::Expected<int> ForwardThroughLiteRt(LiteRtStatus compiled_model_status) {
   LITERT_RETURN_IF_ERROR(compiled_model_status);
+  return 0;
+}
+
+absl::Status ForwardCompilerStatus(LiteRtStatus compiled_model_status) {
+  LITERT_RETURN_IF_ERROR(ForwardThroughLiteRt(compiled_model_status));
   return absl::OkStatus();
 }
 
@@ -39,76 +51,155 @@ absl::Status ForwardExecutorStatus(const absl::Status& failure) {
   return absl::OkStatus();
 }
 
-LiteRtStatus SimulateFailedCompilation(std::string_view delegate_message) {
+LiteRtStatus SimulateFailedCompilation(const absl::Status& failure,
+                                       const Error& graph_error) {
   GpuBufferLimitScope scope;
-  GpuBufferLimitScope::Record(delegate_message);
-  return litert::ToLiteRtStatus(
-      scope.PreferCause(DelegateGraphError()).StatusCC());
+  GpuBufferLimitScope::Record(failure);
+  return litert::ToLiteRtStatus(scope.PreferCause(graph_error).StatusCC());
 }
 
-TEST(GpuBufferLimitStatusTest, ReachesCEngineStatusAtEitherLogLevel) {
+void ExpectCEngineError(const absl::Status& failure, const Error& graph_error) {
+  ASSERT_TRUE(absl::IsResourceExhausted(failure)) << failure;
+  const auto result = ForwardExecutorStatus(
+      ForwardCompilerStatus(SimulateFailedCompilation(failure, graph_error)));
+  EXPECT_EQ(litert::lm::c::ToCStatus(result), kLiteRtLmStatusResourceExhausted);
+  EXPECT_EQ(litert_lm_get_last_error_message(),
+            failure.ToString(absl::StatusToStringMode::kWithNoExtraData));
+  litert_lm_clear_last_error();
+}
+
+TEST(GpuBufferLimitStatusTest, ReportsPinnedMlDriftBackendLimits) {
+  GpuInfo webgpu;
+  webgpu.gpu_api = GpuApi::kWebGpu;
+  webgpu.webgpu_info.max_storage_buffer_binding_size = 512;
+  webgpu.webgpu_info.max_buffer_size = 2048;
+  GpuInfo metal;
+  metal.gpu_api = GpuApi::kMetal;
+  metal.metal_info.buffer_max_size = 512;
+  GpuInfo opencl;
+  opencl.gpu_api = GpuApi::kOpenCl;
+  opencl.opencl_info.buffer_max_size = 512;
+  opencl.opencl_info.max_allocation_size = 512;
+  const TensorDescriptor desc(DataType::kFloat32, TensorStorageType::kBuffer,
+                              Layout::kBHWC);
   LiteRtLogger logger = LiteRtGetDefaultLogger();
   LiteRtLogSeverity previous;
   ASSERT_EQ(LiteRtGetMinLoggerSeverity(logger, &previous), kLiteRtStatusOk);
   for (auto level : {kLiteRtLogSeverityError, kLiteRtLogSeveritySilent}) {
     ASSERT_EQ(LiteRtSetMinLoggerSeverity(logger, level), kLiteRtStatusOk);
-    const auto code = litert::lm::c::ToCStatus(ForwardExecutorStatus(
-        ForwardThroughLiteRt(SimulateFailedCompilation(kLimit))));
-    EXPECT_EQ(LiteRtSetMinLoggerSeverity(logger, previous), kLiteRtStatusOk);
-    EXPECT_EQ(code, kLiteRtLmStatusResourceExhausted);
-    EXPECT_STREQ(
-        litert_lm_get_last_error_message(),
-        "RESOURCE_EXHAUSTED: Buffer with size - 155582464 bytes can not "
-        "be created. Max buffer size for this GPU - 134217728 bytes.");
-    const auto next_code = litert::lm::c::ToCStatus(ForwardThroughLiteRt(
-        SimulateFailedCompilation("No buffer limit cause")));
-    EXPECT_EQ(next_code, kLiteRtLmStatusInternal);
-    const char* next_error = litert_lm_get_last_error_message();
-    EXPECT_NE(next_error, nullptr);
-    if (next_error) {
-      EXPECT_EQ(std::string_view(next_error).find(kLimit),
-                std::string_view::npos);
+    for (const auto& device : {webgpu, metal, opencl}) {
+      EXPECT_TRUE(
+          desc.CanCreateTensorWithShape(device, BHWC(1, 1, 32, 4)).ok());
+      ExpectCEngineError(
+          desc.CanCreateTensorWithShape(device, BHWC(1, 1, 64, 4)),
+          DelegateGraphError());
     }
-    litert_lm_clear_last_error();
+    ExpectCEngineError(
+        desc.CanCreateTensorWithShape(webgpu, BHWC(1, 1, 256, 4)),
+        DelegateGraphError());
+    EXPECT_EQ(LiteRtSetMinLoggerSeverity(logger, previous), kLiteRtStatusOk);
   }
 }
 
-TEST(GpuBufferLimitStatusTest, PreservesOtherFailuresAndDiscardsPreviousCause) {
-  {
-    GpuBufferLimitScope scope;
-    GpuBufferLimitScope::Record(kLimit);
-    const auto other_error = Error::FromExistingMessage(
-        Status::kErrorRuntimeFailure, "Failed to allocate tensors");
-    const auto error = scope.PreferCause(other_error);
-    EXPECT_EQ(error.StatusValue(), other_error.StatusValue());
-    EXPECT_EQ(error.Message(), other_error.Message());
+TEST(GpuBufferLimitStatusTest, ReportsImageAndTextureDimensionLimits) {
+  GpuInfo gpu;
+  gpu.gpu_api = GpuApi::kOpenCl;
+  gpu.opencl_info.cl_version = ml_drift::OpenClVersion::kCl1_2;
+  gpu.opencl_info.max_allocation_size = 1 << 20;
+  gpu.opencl_info.supports_images = true;
+  gpu.opencl_info.image_buffer_max_size = 1;
+  gpu.opencl_info.image2d_max_width = 1;
+  gpu.opencl_info.image_array_max_layers = 1;
+  gpu.opencl_info.image2d_max_height = 64;
+  gpu.opencl_info.image3d_max_width = 64;
+  gpu.opencl_info.image3d_max_height = 64;
+  gpu.opencl_info.image3d_max_depth = 1;
+  for (auto storage :
+       {TensorStorageType::kImageBuffer, TensorStorageType::kTexture2D,
+        TensorStorageType::kTextureArray, TensorStorageType::kTexture3D}) {
+    SCOPED_TRACE(static_cast<int>(storage));
+    const TensorDescriptor desc(DataType::kFloat32, storage, Layout::kBHWDC);
+    ExpectCEngineError(desc.CanCreateTensorWithShape(gpu, BHWDC(1, 1, 2, 2, 8)),
+                       DelegateGraphError());
   }
-  GpuBufferLimitScope::Record(kLimit);
-  const auto code = litert::lm::c::ToCStatus(ForwardThroughLiteRt(
-      SimulateFailedCompilation("Requested allocation exceeds device memory")));
-  EXPECT_EQ(code, kLiteRtLmStatusInternal);
-  ASSERT_NE(litert_lm_get_last_error_message(), nullptr);
-  EXPECT_NE(std::string_view(litert_lm_get_last_error_message())
-                .find("Failed to modify graph with delegate"),
-            std::string_view::npos);
+}
+
+TEST(GpuBufferLimitStatusTest, HandlesDecoratedErrorAndUnrecognizedWording) {
+  litert::internal::expected_detail::SaveLastError(
+      kLiteRtStatusErrorRuntimeFailure, "Earlier runtime error context");
+  const Error decorated(Status::kErrorRuntimeFailure, kGraphError);
+  ASSERT_NE(decorated.Message().find("Earlier runtime error context"),
+            std::string::npos);
+  ExpectCEngineError(absl::ResourceExhaustedError("GPU heap exhausted"),
+                     decorated);
+}
+
+TEST(GpuBufferLimitStatusTest, PreservesOtherFailuresAndRecovery) {
+  const auto failure = absl::ResourceExhaustedError("GPU heap exhausted");
+  for (const Error& other : {
+           Error::FromExistingMessage(Status::kErrorInvalidArgument,
+                                      kGraphError),
+           Error::FromExistingMessage(
+               Status::kErrorRuntimeFailure,
+               "Failed to modify graph with delegate options"),
+           Error::FromExistingMessage(Status::kErrorRuntimeFailure,
+                                      "Failed to allocate tensors"),
+       }) {
+    GpuBufferLimitScope scope;
+    GpuBufferLimitScope::Record(failure);
+    const auto error = scope.PreferCause(other);
+    EXPECT_EQ(error.StatusValue(), other.StatusValue());
+    EXPECT_EQ(error.Message(), other.Message());
+  }
+  {
+    GpuBufferLimitScope recovered;
+    GpuBufferLimitScope::Record(failure);
+  }
+  GpuBufferLimitScope::Record(failure);
+  for (const auto& other :
+       {absl::OkStatus(), absl::UnavailableError("GPU heap exhausted")}) {
+    const auto result = ForwardExecutorStatus(ForwardCompilerStatus(
+        SimulateFailedCompilation(other, DelegateGraphError())));
+    EXPECT_EQ(litert::lm::c::ToCStatus(result), kLiteRtLmStatusUnknown);
+    ASSERT_NE(litert_lm_get_last_error_message(), nullptr);
+    EXPECT_EQ(
+        std::string(litert_lm_get_last_error_message()).find(failure.message()),
+        std::string::npos);
+    litert_lm_clear_last_error();
+  }
+  const auto unrelated = ForwardExecutorStatus(failure);
+  EXPECT_EQ(unrelated.code(), absl::StatusCode::kInternal);
+}
+
+TEST(GpuBufferLimitStatusTest, KeepsUnrelatedCErrorPayloads) {
+  auto unrelated = absl::InternalError("Unrelated engine failure");
+  unrelated.SetPayload("litert.dev/test/unrelated", absl::Cord("details"));
+  EXPECT_EQ(litert::lm::c::ToCStatus(unrelated), kLiteRtLmStatusInternal);
+  EXPECT_EQ(litert_lm_get_last_error_message(), unrelated.ToString());
   litert_lm_clear_last_error();
 }
 
-TEST(GpuBufferLimitStatusTest, IsolatesNestedScopesAndRetainsFirstCause) {
+TEST(GpuBufferLimitStatusTest, RestoresEmptyOuterScopeAndRetainsFirstCause) {
+  const auto outer_failure = absl::ResourceExhaustedError("Outer allocation");
+  const auto inner_failure = absl::ResourceExhaustedError("Inner allocation");
   GpuBufferLimitScope outer;
-  GpuBufferLimitScope::Record(kLimit);
   {
     GpuBufferLimitScope inner;
-    EXPECT_EQ(inner.PreferCause(DelegateGraphError()).StatusValue(),
-              Status::kErrorRuntimeFailure);
-    GpuBufferLimitScope::Record(kOtherLimit);
-    EXPECT_EQ(inner.PreferCause(DelegateGraphError()).Message(), kOtherLimit);
+    GpuBufferLimitScope::Record(inner_failure);
+    const auto result = ForwardCompilerStatus(litert::ToLiteRtStatus(
+        inner.PreferCause(DelegateGraphError()).StatusCC()));
+    EXPECT_EQ(result.message(), inner_failure.message());
   }
-  GpuBufferLimitScope::Record(kOtherLimit);
-  EXPECT_EQ(outer.PreferCause(DelegateGraphError()).Message(), kLimit);
+  GpuBufferLimitScope::Record(outer_failure);
+  GpuBufferLimitScope::Record(inner_failure);
+  const auto result = ForwardCompilerStatus(litert::ToLiteRtStatus(
+      outer.PreferCause(DelegateGraphError()).StatusCC()));
+  EXPECT_EQ(result.message(), outer_failure.message());
 }
 
 TEST(GpuBufferLimitStatusTest, IsolatesConcurrentCompilations) {
+  const auto main_failure = absl::ResourceExhaustedError("Main allocation");
+  const auto worker_failure = absl::ResourceExhaustedError("Worker allocation");
   std::promise<void> worker_entered;
   std::promise<void> main_recorded;
   auto entered = worker_entered.get_future();
@@ -117,17 +208,19 @@ TEST(GpuBufferLimitStatusTest, IsolatesConcurrentCompilations) {
     GpuBufferLimitScope scope;
     worker_entered.set_value();
     recorded.wait();
-    GpuBufferLimitScope::Record(kOtherLimit);
-    EXPECT_EQ(scope.PreferCause(DelegateGraphError()).Message(), kOtherLimit);
+    GpuBufferLimitScope::Record(worker_failure);
+    const auto result = ForwardCompilerStatus(litert::ToLiteRtStatus(
+        scope.PreferCause(DelegateGraphError()).StatusCC()));
+    EXPECT_EQ(result.message(), worker_failure.message());
   });
   entered.wait();
   GpuBufferLimitScope scope;
-  EXPECT_EQ(scope.PreferCause(DelegateGraphError()).StatusValue(),
-            Status::kErrorRuntimeFailure);
-  GpuBufferLimitScope::Record(kLimit);
+  GpuBufferLimitScope::Record(main_failure);
   main_recorded.set_value();
   worker.join();
-  EXPECT_EQ(scope.PreferCause(DelegateGraphError()).Message(), kLimit);
+  const auto result = ForwardCompilerStatus(litert::ToLiteRtStatus(
+      scope.PreferCause(DelegateGraphError()).StatusCC()));
+  EXPECT_EQ(result.message(), main_failure.message());
 }
 
 }  // namespace

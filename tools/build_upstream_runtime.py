@@ -49,6 +49,7 @@ from litert_source_pins import LITERT_ARCHIVE_SHA256, LITERT_REF
 from litert_gpu_buffer_limit_patch import (
     PATCH_PATH as GPU_BUFFER_LIMIT_PATCH_PATH,
     SOURCES as GPU_BUFFER_LIMIT_SOURCES,
+    apply_lm_patch as apply_gpu_resource_status,
 )
 from litert_opencl_device_record_patch import (
     FORMAT as OPENCL_DEVICE_RECORD_FORMAT,
@@ -576,6 +577,7 @@ def apply_source_carries(source_root: Path, platform: str, upstream_tag: str) ->
         "npu-resolved-settings": apply_npu_resolved_settings,
         "huggingface-token-bytes": patch_huggingface_token_bytes,
         "android-qwen3-gpu-safety": apply_android_gpu_safety,
+        "litert-gpu-buffer-limit-status": apply_gpu_resource_status,
     }
     for carry in source_carry_order(platform):
         appliers[carry](source_root, upstream_tag)

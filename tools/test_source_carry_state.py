@@ -27,6 +27,7 @@ APPLIERS = {
     "npu-resolved-settings": "apply_npu_resolved_settings",
     "huggingface-token-bytes": "patch_huggingface_token_bytes",
     "android-qwen3-gpu-safety": "apply_android_gpu_safety",
+    "litert-gpu-buffer-limit-status": "apply_gpu_resource_status",
 }
 
 
@@ -59,14 +60,15 @@ class SourceCarryStateTest(unittest.TestCase):
             inventory_ids,
         )
         self.assertEqual(
-            source_carry_order("windows")[-1], "android-qwen3-gpu-safety",
+            source_carry_order("windows")[-2:],
+            ("android-qwen3-gpu-safety", "litert-gpu-buffer-limit-status"),
         )
 
     def test_untouched_paths_stay_stock(self) -> None:
         for platform in PLATFORMS:
             with self.subTest(platform=platform):
                 stock, prepared = expected_source_digests(platform, TAG)
-                self.assertEqual(len(stock), 26)
+                self.assertEqual(len(stock), 27)
                 untouched = {path for path in stock if prepared[path] == stock[path]}
                 self.assertEqual(untouched, set() if platform == "android" else ANDROID_ONLY)
 
