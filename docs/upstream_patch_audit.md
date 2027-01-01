@@ -427,13 +427,17 @@ from GPU delegate initialization or tensor-converter initialization. The delegat
 callback returns a failure sentinel and the graph modification fails. Only that
 compilation's generic graph failure, including LiteRT's appended error context,
 is replaced. Backend probes, internal retries, and successful fallback never
-record a terminal error. The status keeps its original message at silent log
-level. `litert_lm_gpu_resource_status_v021.patch` removes the private transport
-payload from the public C error message. The native ABI is unchanged.
+record a terminal error. Status conversion extracts the original cause at error
+and silent log levels, including when LiteRT's file and buffer compilation
+wrappers add context. `litert_lm_gpu_resource_status_v021.patch` removes the
+private transport payload from the public C error message. The native ABI is
+unchanged.
 
 The C API reports the cause at engine creation for the primary model and at
-session creation for a vision or audio executor compiled there. Predefined and
-external descriptors remain a gap where
+session creation for a vision or audio executor compiled there. The ASR bridge
+returns the original diagnostic when GPU compilation fails while constructing a
+file or buffer-backed session factory. Predefined and external descriptors
+remain a gap where
 [`gpu_model_util.cc`](https://github.com/google-ai-edge/ml-drift/blob/22c0ba79714537e735efaa5cbb79589f066d5c95/ml_drift/common/gpu_model_util.cc#L105-L110)
 and [`ir_model_util.cc`](https://github.com/google-ai-edge/ml-drift/blob/22c0ba79714537e735efaa5cbb79589f066d5c95/ml_drift/common/ir_model_util.cc#L137-L143)
 replace the size-failure status with `UNAVAILABLE` before it reaches the delegate.
@@ -444,4 +448,6 @@ and OpenCL limits at default and silent logging, preserves unrelated and
 recoverable failures, and passes the packaged Galaxy S24 Qwen3-0.6B comparison.
 Verify that WebGPU engine creation reports the original status and limit at both
 log levels and that OpenCL still loads. Use session creation to verify the
-reported cause for any vision or audio executor that compiles there.
+reported cause for any vision or audio executor that compiles there. Include
+GPU ASR file and buffer compilation diagnostics when validating the carry's
+retirement.

@@ -33,7 +33,7 @@ index 7dea676..d2e35ca 100644
  )
  
 diff --git a/litert/cc/litert_macros.h b/litert/cc/litert_macros.h
-index deadc5d..3255431 100644
+index deadc5d..7a202c9 100644
 --- a/litert/cc/litert_macros.h
 +++ b/litert/cc/litert_macros.h
 @@ -24,17 +24,18 @@
@@ -57,7 +57,7 @@ index deadc5d..3255431 100644
  #endif  // LITERT_NO_ABSL
  #include "litert/c/internal/litert_logging.h"
  #include "litert/c/litert_common.h"
-@@ -135,6 +136,71 @@
+@@ -135,6 +136,79 @@
                                            LITERT_ASSIGN_OR_ABORT_HELPER_2))( \
        _CONCAT_NAME(expected_value_or_error_, __LINE__), DECL, __VA_ARGS__)
  
@@ -65,6 +65,7 @@ index deadc5d..3255431 100644
 +
 +inline constexpr std::string_view kGpuDelegateResourcePrefix =
 +    "[LiteRT GPU delegate resource exhaustion] ";
++inline constexpr std::string_view kLiteRtErrorContextPrefix = "\n└ ";
 +inline constexpr char kGpuDelegateResourcePayload[] =
 +    "litert.dev/internal/gpu-delegate-resource-exhausted";
 +
@@ -76,13 +77,20 @@ index deadc5d..3255431 100644
 +
 +inline std::optional<std::string_view> GpuDelegateResourceMessage(
 +    const Error& error) {
-+  const std::string_view message = error.Message();
-+  if (error.StatusValue() == Status::kErrorMemoryAllocationFailure &&
-+      message.substr(0, kGpuDelegateResourcePrefix.size()) ==
-+          kGpuDelegateResourcePrefix) {
-+    return message.substr(kGpuDelegateResourcePrefix.size());
++  if (error.StatusValue() != Status::kErrorMemoryAllocationFailure) {
++    return std::nullopt;
 +  }
-+  return std::nullopt;
++  // File and buffer compilation add context before the restored LiteRT error.
++  const std::string_view message = error.Message();
++  const auto tag = message.find(kGpuDelegateResourcePrefix);
++  if (tag == std::string_view::npos) return std::nullopt;
++  if (tag != 0 &&
++      (tag < kLiteRtErrorContextPrefix.size() ||
++       message.substr(tag - kLiteRtErrorContextPrefix.size(),
++                      kLiteRtErrorContextPrefix.size()) != kLiteRtErrorContextPrefix)) {
++    return std::nullopt;
++  }
++  return message.substr(tag + kGpuDelegateResourcePrefix.size());
 +}
 +
 +// TFLite's delegate Init callback returns a pointer. Keep the terminal status
@@ -105,14 +113,14 @@ index deadc5d..3255431 100644
 +  Error PreferCause(const Error& error) const {
 +    constexpr std::string_view graph_error =
 +        "Failed to modify graph with delegate";
-+    constexpr std::string_view context_suffix = "\n└ ";
 +    const std::string_view message = error.Message();
 +    if (!message_ || error.StatusValue() != Status::kErrorRuntimeFailure ||
 +        message.substr(0, graph_error.size()) != graph_error) {
 +      return error;
 +    }
 +    const auto suffix = message.substr(graph_error.size());
-+    if (!suffix.empty() && suffix.substr(0, context_suffix.size()) != context_suffix) {
++    if (!suffix.empty() && suffix.substr(0, kLiteRtErrorContextPrefix.size()) !=
++                               kLiteRtErrorContextPrefix) {
 +      return error;
 +    }
 +    return GpuDelegateResourceError(*message_);
@@ -129,7 +137,7 @@ index deadc5d..3255431 100644
  namespace litert {
  
  /// @brief A helper class for building and handling error statuses.
-@@ -189,6 +255,7 @@ class ErrorStatusBuilder {
+@@ -189,6 +263,7 @@ class ErrorStatusBuilder {
  
    template <class T>
    operator litert::Expected<T>() const noexcept {
@@ -137,7 +145,7 @@ index deadc5d..3255431 100644
      return litert::Unexpected(error_.StatusCC(), LogMessage());
    }
  
-@@ -625,6 +692,10 @@ namespace litert {
+@@ -625,6 +700,10 @@ namespace litert {
  
  inline litert::Error ErrorStatusBuilder::ErrorConversion<absl::Status>::AsError(
      const absl::Status& value) {
@@ -148,7 +156,7 @@ index deadc5d..3255431 100644
    return litert::Error::FromExistingMessage(
        internal::macros_detail::ToLiteRtStatus(value.code()),
        std::string(value.message()));
-@@ -637,6 +708,12 @@ inline absl::Status ErrorStatusBuilder::ToAbslStatus() const noexcept {
+@@ -637,6 +716,12 @@ inline absl::Status ErrorStatusBuilder::ToAbslStatus() const noexcept {
      case Status::kErrorInvalidArgument:
        return absl::InvalidArgumentError(LogMessage());
      case Status::kErrorMemoryAllocationFailure:

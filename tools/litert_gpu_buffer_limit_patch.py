@@ -21,7 +21,7 @@ SOURCES = {
     ),
     "litert/cc/litert_macros.h": (
         "8ef0b550fd0897efad126763c46a1e5c5afee41f741503a184a566d6b257468c",
-        "c48943dca3b3b5455a4f24587c2534e7c851a48ebdb6ad2f3b2a5544f15d9dfb",
+        "9ed4ce25dcd87ac13fb371cfc00be0d4d6a4bd0201b0fed86c9d33e9579d773b",
     ),
     "ml_drift_delegate/delegate/delegate_kernel_litert.cc": (
         "bdd8edc3f9eb29595d66bc40e5635a21f675515281aa6aab2615dde646adc3fe",

@@ -14,9 +14,11 @@ class GpuBufferLimitPatchTest(unittest.TestCase):
             hunks[file] = "\n".join(line[1:] for line in diff.splitlines()
                                     if line.startswith((" ", "+")) and not line.startswith("+++"))
         delegate = hunks["ml_drift_delegate/delegate/delegate_kernel_litert.cc"]
-        self.assertRegex(delegate, r"(?s)auto status = delegate_kernel->Initialize\(context, delegate_params\);"
+        delegate = re.sub(r"/\*.*?\*/|//[^\n]*", "", delegate, flags=re.DOTALL)
+        self.assertRegex(delegate, r"(?ms)auto status = delegate_kernel->Initialize\(context, delegate_params\);"
                          r".*status = delegate_kernel->InitTensorConverters\(context\);"
-                         r".*GpuBufferLimitScope::Record\(status\);\s*ABSL_RETURN_IF_ERROR\(status\);")
+                         r".*^[ \t]*::litert::internal::GpuBufferLimitScope::Record\(status\);[ \t]*$"
+                         r"\n[ \t]*ABSL_RETURN_IF_ERROR\(status\);")
         compile_model = hunks["litert/c/litert_compiled_model.cc"]
         self.assertRegex(compile_model, r"(?s)GpuBufferLimitScope buffer_limit;\s*"
                          r"auto created_compiled_model = LiteRtCompiledModelT::Create\(.*?"

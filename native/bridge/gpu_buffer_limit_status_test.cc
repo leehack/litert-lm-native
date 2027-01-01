@@ -41,9 +41,13 @@ litert::Expected<int> ForwardThroughLiteRt(LiteRtStatus compiled_model_status) {
   return 0;
 }
 
-absl::Status ForwardCompilerStatus(LiteRtStatus compiled_model_status) {
-  LITERT_RETURN_IF_ERROR(ForwardThroughLiteRt(compiled_model_status));
+absl::Status ForwardCompilerResult(const litert::Expected<int>& result) {
+  LITERT_RETURN_IF_ERROR(result);
   return absl::OkStatus();
+}
+
+absl::Status ForwardCompilerStatus(LiteRtStatus compiled_model_status) {
+  return ForwardCompilerResult(ForwardThroughLiteRt(compiled_model_status));
 }
 
 absl::Status ForwardExecutorStatus(const absl::Status& failure) {
@@ -101,6 +105,37 @@ TEST(GpuBufferLimitStatusTest, ReportsPinnedMlDriftBackendLimits) {
   }
 }
 
+TEST(GpuBufferLimitStatusTest, ReportsWrappedFileAndBufferCompileFailures) {
+  const auto failure = absl::ResourceExhaustedError("GPU allocation limit");
+  LiteRtLogger logger = LiteRtGetDefaultLogger();
+  LiteRtLogSeverity previous;
+  ASSERT_EQ(LiteRtGetMinLoggerSeverity(logger, &previous), kLiteRtStatusOk);
+  for (auto level : {kLiteRtLogSeverityError, kLiteRtLogSeveritySilent}) {
+    SCOPED_TRACE(static_cast<int>(level));
+    ASSERT_EQ(LiteRtSetMinLoggerSeverity(logger, level), kLiteRtStatusOk);
+    // The file and buffer overloads use the same compile-error wrapper.
+    for (const char* context :
+         {"Failed to compile model",
+          "ASR setup failed\n└ Failed to compile model"}) {
+      SCOPED_TRACE(context);
+      const auto status =
+          SimulateFailedCompilation(failure, DelegateGraphError());
+      // Both CompiledModel::Create overloads add this context through
+      // Unexpected.
+      const auto result = ForwardExecutorStatus(ForwardCompilerResult(
+          litert::Unexpected(litert::ToStatus(status), context)));
+      EXPECT_EQ(result.code(), absl::StatusCode::kResourceExhausted);
+      EXPECT_EQ(result.message(), failure.message());
+      EXPECT_EQ(litert::lm::c::ToCStatus(result),
+                kLiteRtLmStatusResourceExhausted);
+      EXPECT_EQ(litert_lm_get_last_error_message(),
+                failure.ToString(absl::StatusToStringMode::kWithNoExtraData));
+      litert_lm_clear_last_error();
+    }
+    EXPECT_EQ(LiteRtSetMinLoggerSeverity(logger, previous), kLiteRtStatusOk);
+  }
+}
+
 TEST(GpuBufferLimitStatusTest, ReportsImageAndTextureDimensionLimits) {
   GpuInfo gpu;
   gpu.gpu_api = GpuApi::kOpenCl;
@@ -142,6 +177,9 @@ TEST(GpuBufferLimitStatusTest, PreservesOtherFailuresAndRecovery) {
            Error::FromExistingMessage(
                Status::kErrorRuntimeFailure,
                "Failed to modify graph with delegate options"),
+           Error::FromExistingMessage(
+               Status::kErrorRuntimeFailure,
+               "Failed to modify graph with delegate\nUnrelated context"),
            Error::FromExistingMessage(Status::kErrorRuntimeFailure,
                                       "Failed to allocate tensors"),
        }) {
@@ -169,6 +207,13 @@ TEST(GpuBufferLimitStatusTest, PreservesOtherFailuresAndRecovery) {
   }
   const auto unrelated = ForwardExecutorStatus(failure);
   EXPECT_EQ(unrelated.code(), absl::StatusCode::kInternal);
+  const Error unrelated_memory_error = Error::FromExistingMessage(
+      Status::kErrorMemoryAllocationFailure,
+      "Unrelated error\n" +
+          litert::internal::GpuDelegateResourceError(failure.message())
+              .Message());
+  EXPECT_FALSE(
+      litert::internal::GpuDelegateResourceMessage(unrelated_memory_error));
 }
 
 TEST(GpuBufferLimitStatusTest, KeepsUnrelatedCErrorPayloads) {
