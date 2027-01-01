@@ -12,11 +12,12 @@ class CarryInventoryTest(unittest.TestCase):
         rows = {line.split("|")[2].strip().strip("`")
                 for line in section.splitlines() if line.startswith("| ")}
         carries = {record["id"] for record in source_patch_manifest("v0.21.0")}
-        self.assertEqual(len(carries), 15)
+        self.assertEqual(len(carries), 16)
         self.assertNotIn("windows-engine-fd", carries | rows)
         self.assertIn("litert-windows-anonymous-mmap", carries)
         self.assertIn("litert-windows-mmap-handle", carries)
         self.assertIn("ml-drift-weights-description-init", carries)
+        self.assertIn("litert-gpu-buffer-limit-status", carries)
         self.assertEqual(carries - rows, set())
 
 

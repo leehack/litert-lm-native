@@ -1,0 +1,134 @@
+diff --git a/litert/c/litert_compiled_model.cc b/litert/c/litert_compiled_model.cc
+index 79faef3..9ddee79 100644
+--- a/litert/c/litert_compiled_model.cc
++++ b/litert/c/litert_compiled_model.cc
+@@ -73,14 +73,16 @@ LiteRtStatus LiteRtCreateCompiledModel(LiteRtEnvironment environment,
+     shared_lock.emplace(compiled_model_create_mutex);
+   }
+ 
++  litert::internal::GpuBufferLimitScope buffer_limit;
+   auto created_compiled_model = LiteRtCompiledModelT::Create(
+       environment, model, jit_compilation_options);
+   if (!created_compiled_model) {
++    const auto error = buffer_limit.PreferCause(created_compiled_model.Error());
+     // The error message does not cross the C API. Log it here so that the
+     // reason for the failure is also visible in optimized builds.
+     LITERT_LOG(LITERT_ERROR, "Failed to create compiled model: %s",
+-               created_compiled_model.Error().Message().c_str());
+-    return litert::ToLiteRtStatus(created_compiled_model.Error().StatusCC());
++               error.Message().c_str());
++    return litert::ToLiteRtStatus(error.StatusCC());
+   }
+   *compiled_model = created_compiled_model->release();
+   return kLiteRtStatusOk;
+diff --git a/litert/cc/litert_macros.h b/litert/cc/litert_macros.h
+index deadc5d..4e13cc3 100644
+--- a/litert/cc/litert_macros.h
++++ b/litert/cc/litert_macros.h
+@@ -25,6 +25,7 @@
+ #include <cstdlib>
+ #include <memory>
+ #include <string>
++#include <string_view>
+ #include <type_traits>
+ #include <utility>
+ 
+@@ -33,8 +34,6 @@
+ #include "absl/status/statusor.h"  // from @com_google_absl
+ #include "absl/strings/str_cat.h"  // from @com_google_absl
+ #include "absl/strings/string_view.h"  // from @com_google_absl
+-#else
+-#include <string_view>
+ #endif  // LITERT_NO_ABSL
+ #include "litert/c/internal/litert_logging.h"
+ #include "litert/c/litert_common.h"
+@@ -135,6 +134,49 @@
+                                           LITERT_ASSIGN_OR_ABORT_HELPER_2))( \
+       _CONCAT_NAME(expected_value_or_error_, __LINE__), DECL, __VA_ARGS__)
+ 
++namespace litert::internal {
++
++inline bool IsGpuBufferLimit(std::string_view message) {
++  const auto buffer = message.find("Buffer with size - ");
++  return buffer != std::string_view::npos &&
++         message.find(
++             "bytes can not be created. Max buffer size for this GPU - ",
++             buffer) != std::string_view::npos;
++}
++
++// TFLite's delegate Init callback returns a pointer, so the status needs a
++// separate path to the synchronous LiteRT compilation which called it.
++class GpuBufferLimitScope {
++ public:
++  GpuBufferLimitScope() : previous_(std::exchange(current_, this)) {}
++  ~GpuBufferLimitScope() { current_ = previous_; }
++  GpuBufferLimitScope(const GpuBufferLimitScope&) = delete;
++  GpuBufferLimitScope& operator=(const GpuBufferLimitScope&) = delete;
++
++  static void Record(std::string_view message) {
++    if (current_ && current_->message_.empty() && IsGpuBufferLimit(message)) {
++      current_->message_ = message;
++    }
++  }
++
++  Error PreferCause(const Error& error) const {
++    if (!message_.empty() &&
++        error.StatusValue() == Status::kErrorRuntimeFailure &&
++        error.Message() == "Failed to modify graph with delegate") {
++      return Error::FromExistingMessage(Status::kErrorMemoryAllocationFailure,
++                                        message_);
++    }
++    return error;
++  }
++
++ private:
++  static inline thread_local GpuBufferLimitScope* current_ = nullptr;
++  GpuBufferLimitScope* const previous_;
++  std::string message_;
++};
++
++}  // namespace litert::internal
++
+ namespace litert {
+ 
+ /// @brief A helper class for building and handling error statuses.
+@@ -625,6 +667,11 @@ namespace litert {
+ 
+ inline litert::Error ErrorStatusBuilder::ErrorConversion<absl::Status>::AsError(
+     const absl::Status& value) {
++  if (absl::IsResourceExhausted(value) &&
++      internal::IsGpuBufferLimit(value.message())) {
++    return litert::Error::FromExistingMessage(
++        Status::kErrorMemoryAllocationFailure, std::string(value.message()));
++  }
+   return litert::Error::FromExistingMessage(
+       internal::macros_detail::ToLiteRtStatus(value.code()),
+       std::string(value.message()));
+@@ -637,6 +684,10 @@ inline absl::Status ErrorStatusBuilder::ToAbslStatus() const noexcept {
+     case Status::kErrorInvalidArgument:
+       return absl::InvalidArgumentError(LogMessage());
+     case Status::kErrorMemoryAllocationFailure:
++      // LogMessage() is empty when the caller disables logging.
++      if (internal::IsGpuBufferLimit(error_.Message())) {
++        return absl::ResourceExhaustedError(error_.Message());
++      }
+       return absl::ResourceExhaustedError(LogMessage());
+     case Status::kErrorRuntimeFailure:
+       return absl::InternalError(LogMessage());
+diff --git a/ml_drift_delegate/delegate/delegate_kernel_litert.cc b/ml_drift_delegate/delegate/delegate_kernel_litert.cc
+index 5516e24..5df9944 100644
+--- a/ml_drift_delegate/delegate/delegate_kernel_litert.cc
++++ b/ml_drift_delegate/delegate/delegate_kernel_litert.cc
+@@ -142,7 +142,11 @@ absl::StatusOr<DelegateKernelLiteRt*> DelegateKernelLiteRt::Create(
+   auto delegate_kernel = std::make_unique<DelegateKernelLiteRt>(
+       delegate_data->options->runtime_context);
+ 
+-  ABSL_RETURN_IF_ERROR(delegate_kernel->Initialize(context, delegate_params));
++  const auto init_status = delegate_kernel->Initialize(context, delegate_params);
++  if (absl::IsResourceExhausted(init_status)) {
++    ::litert::internal::GpuBufferLimitScope::Record(init_status.message());
++  }
++  ABSL_RETURN_IF_ERROR(init_status);
+   if (delegate_kernel->NoExternalTensorsMode()) {
+     ABSL_RETURN_IF_ERROR(delegate_kernel->InitTensorConverters(context));
+   }

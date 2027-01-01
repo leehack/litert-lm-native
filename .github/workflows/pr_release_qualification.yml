@@ -244,7 +244,7 @@ jobs:
         run: |
           test_args=()
           if [ "${{ matrix.platform }}" = macos ] && [ "${{ matrix.arch }}" = arm64 ]; then
-            test_args+=(--test-tool-constraint-probe)
+            test_args+=(--test-native-bridge)
           fi
           python3 tools/build_upstream_runtime.py \
             --upstream-tag "$QUALIFICATION_UPSTREAM_TAG" \

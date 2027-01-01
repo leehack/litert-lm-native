@@ -48,7 +48,7 @@ class PackageReleaseTest(unittest.TestCase):
                 SOURCES as USAGE_SOURCES,
             )
             records = manifest["upstream"]["sourcePatches"]
-            self.assertEqual(len(records), 58)
+            self.assertEqual(len(records), 61)
             self.assertEqual([record["id"] for record in records],
                              ["asr-untimed-overlap"] + ["npu-placement-observation"] * 14
                              + ["npu-resolved-settings"] * 3
@@ -60,6 +60,7 @@ class PackageReleaseTest(unittest.TestCase):
                              + ["litert-opencl-device-record"]
                              + ["litert-windows-anonymous-mmap", "litert-windows-mmap-handle"]
                              + ["litert-xnnpack-fresh-cache"] * 2
+                             + ["litert-gpu-buffer-limit-status"] * 3
                              + ["ml-drift-weights-description-init"] * 2)
             finish_records = [r for r in records if r["id"] == "stream-finish-reason"]
             finish_reason_sha256 = hashlib.sha256(
